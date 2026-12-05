@@ -461,7 +461,7 @@ window.addEventListener("DOMContentLoaded", () => {
     btn.addEventListener("click", (e) => {
       const label = btn.getAttribute("aria-label");
       const [xx, yy] = labelToXY[label] || [0.5, 0.5];
-      const moveTypeIndex = modeDropdown.selectedIndex || 0;
+      const moveTypeIndex = modeDropdown ? (modeDropdown.selectedIndex || 0) : 0; // 0 = Selection
       const ignoreMasks = ignoreMaskCheckbox.checked;
 
       if (!e.shiftKey) {
@@ -640,7 +640,6 @@ window.addEventListener("DOMContentLoaded", () => {
     { id: "ease-in-input",  key: "qtp_ease_in"   },
     { id: "ease-out-input", key: "qtp_ease_out"  },
     { id: "both-input",     key: "qtp_ease_both" },
-    { id: "mode-select",    key: "qtp_anchor_mode"},
     { id: "stagger-num",    key: "qtp_stagger_num" },
     { id: "stagger-step",   key: "qtp_stagger_step" },
     { id: "wig-freq",       key: "qtp_wig_freq"  },
