@@ -4,7 +4,7 @@
 - **現況：** `main` 停在 v1.0.11（Release 也是 v1.0.11）。本機開發用的安裝腳本在 `wip/285k-uncommitted` 分支。
 - **進行中：** `wip/layout-redesign`（ROG）。面板改成小卡片排版，刪掉維護者用不到的工具，Wiggle 改成直接在面板上調。
   - 留下的工具：Ease 拉桿、錨點九宮格＋Set Null、Wiggle、Stagger＋Align Time、Time Remap、專案工具（Purge／Relink／Sort／Collect／Reduce／Stats／Find & Replace）、顯示工具名稱。
-  - 主題色只留紅色。錨點 Mode 下拉選單拿掉了，固定用 Selection。
+  - 主題色只留紅色。錨點的 Mode 下拉選單和 Ignore Mask 都拿掉了，固定用 Selection、不忽略遮罩。
   - 刪掉的工具只拿掉面板上的按鈕，JSX 裡的函式還在，之後再清。
   - **還沒在 AE 實測。** 只在瀏覽器看過版面。ROG 的 AE 有裝 v1.0.11（`C:\Program Files\Common Files\Adobe\CEP\extensions\com.xcmotion.quicktoolpro`），PlayerDebugMode 已經開好。
 - **下一步：** 經使用者同意後，把新版裝進 ROG 的 AE，開一個新的空專案測 Wiggle（套用、再按一次、移除）和其他按鈕。測過再談發版。

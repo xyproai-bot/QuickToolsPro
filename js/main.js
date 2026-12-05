@@ -462,7 +462,7 @@ window.addEventListener("DOMContentLoaded", () => {
       const label = btn.getAttribute("aria-label");
       const [xx, yy] = labelToXY[label] || [0.5, 0.5];
       const moveTypeIndex = modeDropdown ? (modeDropdown.selectedIndex || 0) : 0; // 0 = Selection
-      const ignoreMasks = ignoreMaskCheckbox.checked;
+      const ignoreMasks = ignoreMaskCheckbox ? ignoreMaskCheckbox.checked : false;
 
       if (!e.shiftKey) {
         cs.evalScript(`findAndMoveAnchor(${xx}, ${yy}, 0, ${moveTypeIndex}, ${ignoreMasks}, true)`);
@@ -650,7 +650,6 @@ window.addEventListener("DOMContentLoaded", () => {
     { id: "wig-opac",       key: "qtp_wig_opac"  },
   ];
   const checks = [
-    { selector: '[aria-label="Ignore Mask"]', key: "qtp_ignore_mask"  },
     { selector: '#affect-layer',              key: "qtp_affect_layer" },
     { selector: '#wig-loop',                  key: "qtp_wig_loop"     },
     { selector: '#wig-pos-on',                key: "qtp_wig_pos_on"   },
