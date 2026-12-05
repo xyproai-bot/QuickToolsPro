@@ -50,6 +50,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
     "anchor  wiggle"
     "stagger loop"
     "audio   snap"
+    "wave    wave"
     "comp    comp"
     "project project";
 }
@@ -61,7 +62,8 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
       "anchor  wiggle  stagger"
       "anchor  wiggle  audio"
       "comp    comp    snap"
-      "project project snap";
+      "project project snap"
+      "wave    wave    wave";
   }
 }
 @media (min-width: 760px) {
@@ -71,13 +73,14 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
       "ease    anchor wiggle remap"
       "stagger anchor wiggle loop"
       "comp    comp    audio snap"
-      "project project audio snap";
+      "project project audio snap"
+      "wave    wave    wave  wave";
   }
 }
 @media (max-width: 259px) {
   .qtp-grid {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "ease" "anchor" "wiggle" "stagger" "remap" "loop" "audio" "snap" "comp" "project";
+    grid-template-areas: "ease" "anchor" "wiggle" "stagger" "remap" "loop" "audio" "snap" "wave" "comp" "project";
   }
 }
 .card-ease    { grid-area: ease; }
@@ -90,6 +93,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 .card-comp    { grid-area: comp; }
 .card-audio   { grid-area: audio; }
 .card-snap    { grid-area: snap; }
+.card-wave    { grid-area: wave; }
 .snap-name {
   width: 100%; height: 22px; padding: 0 6px; font-size: 11px; color: var(--text);
   background: var(--field); border: 1px solid var(--field-border); border-radius: 5px; outline: none; font-family: var(--font);
@@ -604,3 +608,8 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 .aud-nums label { flex: 1; display: flex; align-items: center; gap: 3px; font-size: 10px; color: var(--muted); min-width: 0; }
 .aud-nums .num { width: 100%; min-width: 0; }
 #aud-settings.on { border-color: var(--mainColor); }
+
+/* Waveform card */
+.wave-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.wave-path { flex: 1; min-width: 0; font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wave-canvas { display: block; width: 100%; height: 64px; border-radius: 4px; background: #161616; cursor: col-resize; }

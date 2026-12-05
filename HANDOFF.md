@@ -3,13 +3,15 @@
 - **是什麼：** After Effects 的 CEP 擴充面板。這個 repo 是公開的，客人從 GitHub Release 下載安裝檔，所以不要放任何私人資料。
 - **現況：** `main` 停在 v1.0.11（Release 也是 v1.0.11）。本機開發用的安裝腳本在 `wip/285k-uncommitted` 分支。
 - **進行中：** `wip/layout-redesign`（ROG）。面板改成小卡片排版，刪掉維護者用不到的工具，Wiggle 改成直接在面板上調。
-  - 留下的工具：Ease 拉桿、錨點九宮格＋Set Null、Wiggle、Stagger＋Align Time、Time Remap、新加的 Loop Keys 和 Comp Setter（勾選才改寬、高、FPS、長度）、專案工具（Relink／Sort／Collect／Reduce／Stats／Find & Replace／Save PNG／Trim Comp／Precompose Each＋一顆寬的 PURGE）、Audio Ref（在預合成裡按 Bring In，把上層 comp 的聲音照時間對好放進來，設成上鎖的參考圖層、關掉畫面；再按會更新，Remove 刪掉）、顯示工具名稱。
-  - 版面：卡片兩兩配對讓每排對齊。窄面板 2 欄（Ease＋Time Remap／Anchor＋Wiggle／Stagger＋Loop Keys，Comp Setter 和 Project 各佔一整排），480px 以上 3 欄（Audio Ref 在 Stagger 下面，Comp Setter 和 Project 各佔一整排），760px 以上 4 欄，很窄（260px 以下）1 欄。點卡片標題可以摺起來，會記住（localStorage `qtp_folded`）。多欄時摺起一張，同一排另一張還是一樣高，要兩張都摺才省空間。
-  - 主題色只留紅色。錨點的 Mode 下拉選單和 Ignore Mask 都拿掉了，固定用 Selection、不忽略遮罩。
-  - 刪掉的工具只拿掉面板上的按鈕，JSX 裡的函式還在，之後再清。
-  - **AE 實測（12/05，ROG，AE 2025）：** 使用者自己按過說可以用。另外用腳本在空專案跑過：Wiggle（套用、再按不會疊、改數值、保留別人的運算式、分開的 X/Y/Z、3D、循環頭尾一樣、移除）、Loop Keys（只選圖層、只選屬性、保留別人的運算式、移除）、Comp Setter（寬高 FPS 長度、秒數、擋錯誤值、沒選就改開著的 comp）、Stagger（沒選 key 移圖層、選 key 只移 key）全部通過。
-  - **AE 2027 實測（12/05，ROG）：** 用腳本在空專案跑 Save PNG（寫出檔案、同名自動加 _2；專案沒存檔時會跳選資料夾，這段是用替身測的）、Trim Comp（照選取圖層或工作區、上鎖圖層也會移、comp 標記跟著移）、Precompose Each（各自預合成、保留進出點、key 跟著進去），20 項全部通過。面板的 UI 還沒在 2027 裡實際點過。
-  - **Audio Ref 實測（12/05，ROG，AE 2027）：** 三層巢狀（MAIN > Dance > Face），時間偏移正確、關掉聲音的圖層會跳過、再按不會疊、Remove、拉長過的預合成會擋下並說明、最上層 comp 會擋下，全部通過。用「Convert Audio to Keyframes」量過：參考圖層的聲音不會跑進上層 comp（音量 0，對照組 26）。只沿著第一個用到這個 comp 的地方往上找；預合成圖層有時間重映射或拉長就停在那一層。
+  - 留下的工具：Ease 拉桿、錨點九宮格＋Set Null、Wiggle、Stagger＋Align Time、Time Remap、Loop Keys、Comp Setter（勾選才改寬、高、FPS、長度）、Audio、Snap、Waveform、專案工具（Relink／Sort／Collect／Reduce／Stats／Find & Replace／Trim Comp／Precompose Each＋一顆寬的 PURGE）、顯示工具名稱（預設開）。
+  - **Audio 卡（仿 Universal Audio）：** Push＝在放音樂的 comp 選好聲音圖層，推進每個會播到它的巢狀 comp；Refresh 重推（推的紀錄存在專案的「QTP Audio Guides」資料夾註解）；Delete 全刪。Add Here＝在預合成裡把上層的聲音拉進來；Remove 刪掉。每個 comp 最上面放一個上鎖、黃色的 guide layer（不會算圖），裡面是「[Audio] 名稱」guide comp，含聲音和畫面上的波形條（Audio Waveform 效果，播放頭在中間）。齒輪可設波形條開關、上／下、高度%、透明度%、顯示秒數。同一個 comp 用在多處時標橘色，以選取的那個為準。拉長、倒轉、時間重映射都會對好。
+  - **Snap 卡：** 一鍵存當下畫面 PNG，不跳視窗。檔名預設 comp 名＋影格，同名自動加 _2；存到專案旁的 Snapshots（沒存檔就存桌面 QTP Snapshots）或自選資料夾；可勾匯入專案、加進 comp；有開資料夾按鈕。
+  - **Waveform 卡（client/wave.js）：** 顯示開著的 comp 和它上層所有 comp 的聲音，照時間對好畫在面板上。左鍵拖曳＝聽聲音並移動 AE 播放頭；Alt＋滾輪縮放；中鍵拖曳平移；換 comp 自動重讀，旁邊按鈕可手動重讀。聲音檔用 Node fs 讀、WebAudio 解碼，AIFF 等瀏覽器不支援的格式會顯示讀不到。
+  - 按鈕和切換鈕都改成同一套 24×24 白線＋紅色重點的 SVG 圖示（icons/img/btn_*.svg、seg_*.svg）。
+  - 版面：窄面板 2 欄、480px 以上 3 欄、760px 以上 4 欄、260px 以下 1 欄；Waveform 永遠佔最下面一整排。點卡片標題可以摺起來，會記住（localStorage `qtp_folded`）。
+  - 主題色只留紅色。錨點固定用 Selection、不忽略遮罩。刪掉的工具只拿掉按鈕，JSX 函式還在，之後再清。
+  - **AE 實測（12/05，ROG）：** AE 2025 使用者自己按過舊工具。腳本在空專案跑過：Wiggle、Loop Keys、Comp Setter、Stagger、Trim Comp、Precompose Each 全過；Snap 7 項全過；Audio 19 項全過（和真的巢狀用 sourceTime 比：一般、拉長 200%、倒轉誤差 0，時間重映射 1 格內；Refresh、Delete、橘色標籤、擋錯誤都過）；Waveform 的 JSX 19 項全過（同樣四種情況對時間、上層有 Add Here 不會重複算、最上層 comp 顯示自己的聲音、沒聲音給訊息、播放頭跳到整格、怪檔名 JSON 不壞）。Waveform 面板在瀏覽器用假資料測過畫面、拖曳、縮放、平移。
+  - **還沒驗證：** 新的 Audio／Snap／Waveform 按鈕還沒在 AE 面板裡實際點過；拖曳時的聲音只在程式裡寫好，沒實際聽過；選資料夾視窗的樣子、開資料夾按鈕沒試過。
   - ExtendScript 的正規式裡，字元集合 `[...]` 中的 `/` 一定要跳脫，不然整份 JSX 會載不進去，所有工具都會壞。
   - ROG 安裝：舊版 v1.0.11 在 Program Files 沒動（要系統管理員權限），備份在 `%LOCALAPPDATA%\QuickToolsPro_backup_v1.0.11_20261205`。新版裝成測試面板 `%APPDATA%\Adobe\CEP\extensions\com.xcmotion.quicktoolpro.dev`（選單「Quick Tool Pro 2.0 (dev)」，只有那份的 manifest 改了 ID）。改程式後要再複製一次過去。
 - **下一步：** 等使用者決定要不要再加工具，然後更新 README 的功能清單、改版本號，再問要不要合併 main 和發版。
@@ -17,4 +19,4 @@
 - **已知小問題：** `jsx/jsx/` 是一份沒在用的舊重複檔，還沒刪。`js/main.js` 開頭用 `$.evalFile` 再載一次 JSX，但這檔有中文字，這樣讀會出錯（面板靠 manifest 的 ScriptPath 載入，所以不影響使用），之後可以拿掉那行。README 的功能清單還是舊的。
 - **以後：** 要收費上架的話，還缺授權機制和販售平台，等使用者決定。
 
-（285K 建立，refs xyproai-bot/ops#4；12/05 ROG 更新）
+（285K 建立，refs xyproai-bot/ops#4；12/05 ROG 更新：Audio、Snap、Waveform、圖示）

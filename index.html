@@ -228,6 +228,18 @@
         </button>
       </section>
 
+      <!-- Waveform -->
+      <section class="card card-wave" aria-label="Waveform">
+        <h3 class="card-title">Waveform</h3>
+        <div class="wave-head">
+          <span class="wave-path" id="wave-path"></span>
+          <button class="tool-btn mini" id="wave-reload" aria-label="Reload"
+            data-tooltip-info="Read the audio again (after moving layers or changing comps)"><img src="./icons/img/btn_refresh.svg" alt="" /></button>
+        </div>
+        <canvas class="wave-canvas" id="wave-canvas"
+          title="Audio in this comp and the comps above it, lined up with its timeline. Drag to hear it and move the playhead. Alt + wheel: zoom. Middle-drag: pan."></canvas>
+      </section>
+
       <!-- Comp Setter -->
       <section class="card card-comp" aria-label="Comp Setter">
         <h3 class="card-title">Comp Setter</h3>
@@ -360,6 +372,7 @@
   <script src="./client/uiHelper.js"></script>
   <script src="./js/CSInterface.js"></script>
   <script src="./js/main.js"></script>
+  <script src="./client/wave.js"></script>
 </body>
 
 </html>

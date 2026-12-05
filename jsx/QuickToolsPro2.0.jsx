@@ -9829,6 +9829,87 @@ function deletePushedAudio() {
 }
 
 
+// ---- Waveform card (panel) ----------------------------------------
+function _qtpJsStr(s) {
+    var bs = String.fromCharCode(92);
+    return '"' + String(s).split(bs).join(bs + bs).split('"').join(bs + '"').split(String.fromCharCode(10)).join(" ").split(String.fromCharCode(13)).join(" ") + '"';
+}
+
+function qtpWaveState() {
+    var c = app.project.activeItem;
+    if (!(c instanceof CompItem)) return "none";
+    return c.id + "|" + c.time;
+}
+
+function qtpSetTime(t) {
+    var c = app.project.activeItem;
+    if (c instanceof CompItem) {
+        var f = Math.round(Math.max(0, Math.min(c.duration, t)) * c.frameRate);
+        c.time = f / c.frameRate;
+    }
+    return "";
+}
+
+// times: times in layer.containingComp (null = nothing). Adds every file
+// source reached through layer (and nested comps) with its source times.
+function _qtpCollectWave(layer, times, out, depth) {
+    if (depth > 6) return;
+    var R = layer.timeRemapEnabled ? layer.property("ADBE Time Remapping") : null;
+    var k = layer.stretch / 100, st = [], any = false;
+    for (var i = 0; i < times.length; i++) {
+        var t = times[i];
+        if (t === null || t < layer.inPoint || t > layer.outPoint) { st.push(null); continue; }
+        st.push(R ? R.valueAtTime(t, false) : (t - layer.startTime) / k);
+        any = true;
+    }
+    if (!any) return;
+    var src = layer.source;
+    if (src instanceof CompItem) {
+        for (var j = 1; j <= src.numLayers; j++) {
+            var B = src.layer(j);
+            if ((B instanceof AVLayer) && B.source && B.hasAudio && B.audioEnabled && !_qtpIsAudioRef(B)) _qtpCollectWave(B, st, out, depth + 1);
+        }
+        return;
+    }
+    try {
+        if ((src instanceof FootageItem) && (src.mainSource instanceof FileSource) && src.file) {
+            out.push({ file: src.file.fsName, name: layer.name, st: st });
+        }
+    } catch (e) {}
+}
+
+function qtpWaveData() {
+    var T = app.project.activeItem;
+    if (!(T instanceof CompItem)) return '{"msg":"Open a comp"}';
+    if (_qtpIsGuideComp(T)) return '{"msg":"This is an audio guide comp"}';
+    var info = _qtpParentChain(T);
+    var path = [T.name];
+    for (var p = 0; p < info.levels.length; p++) path.unshift(info.levels[p].comp.name);
+    var rate = T.frameRate, n = Math.ceil(T.duration * rate) + 1;
+    if (n > 20001) { rate = 20000 / T.duration; n = 20001; }
+    var out = [], levels = [{ comp: T, steps: [] }].concat(info.levels);
+    for (var c = 0; c < levels.length; c++) {
+        var P = levels[c].comp, times = [];
+        for (var s = 0; s < n; s++) times.push(_qtpMapThrough(levels[c].steps, s / rate));
+        for (var i = 1; i <= P.numLayers; i++) {
+            var A = P.layer(i);
+            if (_qtpIsAudioSource(A, T)) _qtpCollectWave(A, times, out, 0);
+        }
+    }
+    var parts = [];
+    for (var o = 0; o < out.length; o++) {
+        var nums = [];
+        for (var q = 0; q < out[o].st.length; q++) {
+            var v = out[o].st[q];
+            nums.push(v === null || v < 0 ? "-1" : (Math.round(v * 10000) / 10000));
+        }
+        parts.push('{"file":' + _qtpJsStr(out[o].file) + ',"name":' + _qtpJsStr(out[o].name) + ',"st":[' + nums.join(",") + "]}");
+    }
+    var msg = out.length === 0 ? "No audio in or above this comp" : "";
+    return '{"id":' + T.id + ',"path":' + _qtpJsStr(path.join(" > ")) + ',"dur":' + T.duration + ',"fps":' + T.frameRate +
+        ',"rate":' + rate + ',"multi":' + (info.multi ? "true" : "false") + ',"msg":' + _qtpJsStr(msg) + ',"src":[' + parts.join(",") + "]}";
+}
+
 // ============================================================
 // Reduce Project
 // Reduces the project to only items needed by selected comps.
