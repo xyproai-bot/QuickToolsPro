@@ -20,6 +20,7 @@
         data-tooltip-info="Show or hide the name under each tool">Aa</button>
     </header>
 
+    <div class="qtp-scroll">
     <main class="qtp-grid">
 
       <!-- Ease -->
@@ -61,12 +62,10 @@
           <button class="pad-btn" aria-label="Bottom Center" data-tooltip-info="Move anchor here. Shift + Click to add a null here"><img src="./icons/img/Bottom Center.svg" alt="" /></button>
           <button class="pad-btn" aria-label="Bottom Right" data-tooltip-info="Move anchor here. Shift + Click to add a null here"><img src="./icons/img/Right Bottom.svg" alt="" /></button>
         </div>
-        <div class="anchor-foot">
-          <button class="tool-btn" aria-label="Set Null"
-            data-tooltip-info="Add one null for the selected layers. Shift + Click: a null at each layer's anchor">
-            <img src="./icons/img/btn_setNull.svg" alt="" />
-          </button>
-        </div>
+        <button class="wide-btn ghost" aria-label="Set Null"
+          data-tooltip-info="Add one null for the selected layers. Shift + Click: a null at each layer's anchor">
+          <img src="./icons/img/btn_setNull.svg" alt="" /><span>SET NULL</span>
+        </button>
       </section>
 
       <!-- Wiggle -->
@@ -152,9 +151,6 @@
       <section class="card card-project" aria-label="Project">
         <h3 class="card-title">Project</h3>
         <div class="tool-row">
-          <button class="tool-btn" aria-label="Purge" data-tooltip-info="Purge all memory and disk cache">
-            <img src="./icons/img/btn_purge.svg" alt="" />
-          </button>
           <button class="tool-btn" aria-label="Relink" data-tooltip-info="Search a folder recursively and relink all missing footage by filename">
             <img src="./icons/img/btn_relink.svg" alt="" />
           </button>
@@ -174,9 +170,13 @@
             <img src="./icons/img/btn_findreplace.svg" alt="" />
           </button>
         </div>
+        <button class="wide-btn" aria-label="Purge" data-tooltip-info="Purge all memory and disk cache">
+          <img src="./icons/img/btn_purge.svg" alt="" /><span>PURGE</span>
+        </button>
       </section>
 
     </main>
+    </div>
 
     <!-- Stats overlay -->
     <div id="stats-overlay" class="collect-overlay" style="display:none">
