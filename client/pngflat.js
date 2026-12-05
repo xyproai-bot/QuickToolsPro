@@ -1,6 +1,6 @@
 // Snap without alpha: lay a PNG with transparency over a solid colour and
 // write it back as an opaque PNG (RGB or grey, same bit depth). Same result
-// as rendering RGB in After Effects: colour * alpha + background * (1 - alpha).
+// as rendering RGB in After Effects.
 (function (root) {
   let crcTable = null;
   function crc32(buf) {
@@ -83,12 +83,36 @@
     const out = Buffer.alloc(h * (ostride + 1));
     const rd = depth === 16 ? (o) => px.readUInt16BE(o) : (o) => px[o];
     const wr = depth === 16 ? (v, o) => out.writeUInt16BE(v, o) : (v, o) => { out[o] = v; };
+
+    // After Effects writes colours already mixed with the comp background
+    // (fully transparent pixels hold the background colour). Then dropping the
+    // alpha is enough; only straight-alpha files are mixed here.
+    const tol = depth === 16 ? 514 : 2;
+    let zeros = 0, zeroBg = 0, outside = 0;
+    for (let i = 0; i < w * h; i++) {
+      const s = i * bpp, a = rd(s + oc * bps);
+      if (a === max) continue;
+      if (a === 0) {
+        zeros++;
+        let same = true;
+        for (let k = 0; k < oc; k++) if (Math.abs(rd(s + k * bps) - bgv[k]) > tol) same = false;
+        if (same) zeroBg++;
+      } else {
+        for (let k = 0; k < oc; k++) {
+          const lo = bgv[k] * (max - a) / max, v = rd(s + k * bps);
+          if (v < lo - tol || v > lo + a + tol) { outside++; break; }
+        }
+      }
+    }
+    const mixed = zeros ? zeroBg >= zeros * 0.99 : outside === 0;
+
     for (let y = 0; y < h; y++) {
       const row = y * stride, orow = y * (ostride + 1) + 1;
       for (let x = 0; x < w; x++) {
         const s = row + x * bpp, alpha = rd(s + oc * bps), inv = max - alpha;
         for (let k = 0; k < oc; k++) {
-          wr(Math.round((rd(s + k * bps) * alpha + bgv[k] * inv) / max), orow + (x * oc + k) * bps);
+          const c = rd(s + k * bps);
+          wr(mixed ? c : Math.round((c * alpha + bgv[k] * inv) / max), orow + (x * oc + k) * bps);
         }
       }
     }
