@@ -645,12 +645,28 @@ window.addEventListener("DOMContentLoaded", () => {
     cs.evalScript("removeLoopKeys()", (res) => showResult(res));
   });
 
-  // ── Audio Ref ────────────────────────────────────────────────────────────
-  document.getElementById("aud-bring")?.addEventListener("click", () => {
-    cs.evalScript("bringAudioRef()", (res) => showResult(res));
-  });
-  document.getElementById("aud-remove")?.addEventListener("click", () => {
-    cs.evalScript("removeAudioRef()", (res) => showResult(res));
+  // ── Audio guides (Push / Refresh / Delete, Add here / Remove) ───────────
+  const audOpts = () => {
+    const on = document.getElementById("aud-wave")?.checked ? 1 : 0;
+    const top = (getRadioValue("aud-pos") || "top") === "top" ? 1 : 0;
+    const n = (id, d) => { const v = parseFloat(document.getElementById(id)?.value); return isNaN(v) ? d : v; };
+    return `${on}, ${top}, ${n("aud-h", 20)}, ${n("aud-op", 50)}, ${n("aud-dur", 1)}`;
+  };
+  const audCall = (fn, withOpts) => {
+    showToast("Working…", "ok", 60000);
+    cs.evalScript(`${fn}(${withOpts ? audOpts() : ""})`, (res) => showResult(res, "Done"));
+  };
+  document.getElementById("aud-push")?.addEventListener("click", () => audCall("pushAudioGuides", true));
+  document.getElementById("aud-refresh")?.addEventListener("click", () => audCall("refreshPushedAudio", true));
+  document.getElementById("aud-delete")?.addEventListener("click", () => audCall("deletePushedAudio", false));
+  document.getElementById("aud-bring")?.addEventListener("click", () => audCall("bringAudioRef", true));
+  document.getElementById("aud-remove")?.addEventListener("click", () => audCall("removeAudioRef", false));
+  const audSetBtn = document.getElementById("aud-settings");
+  const audSetBox = document.getElementById("aud-settings-box");
+  audSetBtn?.addEventListener("click", () => {
+    if (!audSetBox) return;
+    audSetBox.hidden = !audSetBox.hidden;
+    audSetBtn.classList.toggle("on", !audSetBox.hidden);
   });
 
   // ── Comp Setter ──────────────────────────────────────────────────────────
@@ -737,6 +753,9 @@ window.addEventListener("DOMContentLoaded", () => {
     { id: "cs-fps",         key: "qtp_cs_fps"    },
     { id: "cs-dur",         key: "qtp_cs_dur"    },
     { id: "snap-name",      key: "qtp_snap_name" },
+    { id: "aud-h",          key: "qtp_aud_h"     },
+    { id: "aud-op",         key: "qtp_aud_op"    },
+    { id: "aud-dur",        key: "qtp_aud_dur"   },
   ];
   const checks = [
     { selector: '#affect-layer',              key: "qtp_affect_layer" },
@@ -751,6 +770,7 @@ window.addEventListener("DOMContentLoaded", () => {
     { selector: '#cs-dur-on',                 key: "qtp_cs_dur_on"    },
     { selector: '#snap-import',               key: "qtp_snap_import" },
     { selector: '#snap-add',                  key: "qtp_snap_add"    },
+    { selector: '#aud-wave',                  key: "qtp_aud_wave"    },
   ];
   fields.forEach(({ id, key }) => {
     const el = document.getElementById(id);
@@ -772,7 +792,7 @@ window.addEventListener("DOMContentLoaded", () => {
     el.addEventListener("change", () => localStorage.setItem(key, el.checked));
   });
 
-  ["remap-loop", "remap-type", "loop-dir", "loop-type", "cs-unit", "snap-dest"].forEach((name) => {
+  ["remap-loop", "remap-type", "loop-dir", "loop-type", "cs-unit", "snap-dest", "aud-pos"].forEach((name) => {
     const key = "qtp_radio_" + name;
     let v = null;
     try { v = localStorage.getItem(key); } catch (e) {}

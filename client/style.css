@@ -575,4 +575,32 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 }
 .collect-folder-pick-btn:hover { border-color: var(--mainColor); color: #fff; }
 
-.card-loop .seg span { font-size: 10px; }
+
+
+
+/* ── Icon buttons in pairs / primary icon buttons ───────── */
+.btn-pair .tool-btn { flex: 1; }
+.tool-btn.primary { background: var(--mainColor); border-color: var(--mainColor); }
+.tool-btn.primary img { filter: brightness(0); }
+.tool-btn.primary:hover { background: var(--mainColor); filter: brightness(1.12); }
+.qtp.show-names .tool-btn.primary::after { color: #111; }
+.tool-row.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tool-btn.mini { flex: 0 0 28px; width: 28px; height: 22px; }
+.tool-btn.mini img { width: 15px; height: 15px; }
+.qtp.show-names .tool-btn.mini { height: 22px; padding: 0; }
+.qtp.show-names .tool-btn.mini::after { content: none; }
+.comp-foot .tool-btn { flex: 0 0 56px; width: 56px; }
+
+/* ── Icon segments ───────────────────────────────────────── */
+.seg span img { width: 15px; height: 15px; display: block; margin: 2.5px auto 0; pointer-events: none; }
+.seg input:checked + span img { filter: brightness(0); }
+
+/* ── Audio settings ──────────────────────────────────────── */
+.aud-settings { display: flex; flex-direction: column; gap: 6px; padding-top: 2px; border-top: 1px solid var(--card-border); }
+.aud-settings[hidden] { display: none; }
+.aud-row { display: flex; gap: 6px; align-items: center; }
+.aud-row .seg { flex: 1; }
+.aud-row .check .ico { width: 16px; height: 16px; }
+.aud-nums label { flex: 1; display: flex; align-items: center; gap: 3px; font-size: 10px; color: var(--muted); min-width: 0; }
+.aud-nums .num { width: 100%; min-width: 0; }
+#aud-settings.on { border-color: var(--mainColor); }

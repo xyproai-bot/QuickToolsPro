@@ -9311,150 +9311,523 @@ function precomposeEach() {
 
 
 // ============================================================
-// Audio Ref
-// Inside a precomp, brings in the audio layers from the comps it sits
-// in (all the way up), lined up in time, as locked guide layers with
-// video off, so the waveform (LL) and preview audio are there while you
-// animate. Pressing it again refreshes; Remove deletes them.
-// Follows the first place the comp is used. Stops at a precomp layer
-// that is time-remapped or stretched.
+// Audio guides (works like Universal Audio)
+// Add to comp: inside a precomp, brings in the audio from the comps
+//   above it (all the way up).
+// Push: in the comp with the music, select the audio layers and push
+//   them into every nested comp where they play. Refresh re-runs the
+//   last push; Delete removes all pushed guides.
+// Every target comp gets ONE guide layer at the top of the stack
+// (guide layer on, locked). Its source is a small guide comp holding
+// the audio lined up in time plus an optional waveform strip that
+// shows in the viewer. Guide layers don't render in parent comps.
+// Lines up through stretched, reversed and time-remapped precomps.
 // ============================================================
 var QTP_AUDIO_TAG = "QTP Audio Ref";
+var QTP_GUIDE_TAG = "QTP Audio Guide";
+var QTP_GUIDE_FOLDER = "QTP Audio Guides";
 
 function _qtpIsAudioRef(layer) {
     try { return layer.comment === QTP_AUDIO_TAG; } catch (e) { return false; }
 }
 
+function _qtpIsGuideComp(item) {
+    try { return (item instanceof CompItem) && String(item.comment).indexOf(QTP_GUIDE_TAG) === 0; } catch (e) { return false; }
+}
+
+function _qtpGuideFolder(create) {
+    var p = app.project;
+    for (var i = 1; i <= p.numItems; i++) {
+        var it = p.item(i);
+        if ((it instanceof FolderItem) && it.name === QTP_GUIDE_FOLDER) return it;
+    }
+    return create ? p.items.addFolder(QTP_GUIDE_FOLDER) : null;
+}
+
+function _qtpCleanFolder() {
+    var f = _qtpGuideFolder(false);
+    if (f && f.numItems === 0 && String(f.comment) === "") f.remove();
+}
+
+// Delete a guide comp (and the solids it made) once nothing uses it.
+function _qtpDropGuideComp(G) {
+    try {
+        if (!_qtpIsGuideComp(G)) return;
+        // usedIn can lag inside one script, so count the layers that still use G
+        var users = G.usedIn;
+        for (var u = 0; u < users.length; u++) {
+            for (var j = 1; j <= users[u].numLayers; j++) {
+                var src = users[u].layer(j).source;
+                if (src && src.id === G.id) return;
+            }
+        }
+        var solids = [];
+        for (var i = 1; i <= G.numLayers; i++) {
+            var s = G.layer(i).source;
+            if (s && (s instanceof FootageItem) && (s.mainSource instanceof SolidSource)) solids.push(s);
+        }
+        G.remove();
+        for (var k = 0; k < solids.length; k++) {
+            try { if (solids[k].usedIn.length === 0) solids[k].remove(); } catch (e1) {}
+        }
+    } catch (e) {}
+}
+
 function _qtpRemoveAudioRefs(comp) {
-    var n = 0;
+    var n = 0, comps = [];
     for (var i = comp.numLayers; i >= 1; i--) {
         var l = comp.layer(i);
         if (_qtpIsAudioRef(l)) {
+            if (l.source && _qtpIsGuideComp(l.source)) comps.push(l.source);
             l.locked = false;
             l.remove();
             n++;
         }
     }
+    for (var c = 0; c < comps.length; c++) _qtpDropGuideComp(comps[c]);
     return n;
 }
 
+// ---- time mapping ------------------------------------------------
+// A step maps a time in comp `child` to a time in the comp that holds
+// `layer` (an instance of `child`).
+function _qtpMakeStep(layer, child) {
+    var st = { layer: layer, affine: true, a: layer.startTime, b: layer.stretch / 100 };
+    if (layer.timeRemapEnabled) {
+        st.affine = false;
+        var R = layer.property("ADBE Time Remapping");
+        var pfr = layer.containingComp.frameRate, cfr = child.frameRate;
+        var dt = 1 / (pfr * 4), tab = {};
+        for (var t = layer.inPoint; t < layer.outPoint; t += dt) {
+            var k = Math.round(R.valueAtTime(t, false) * cfr);
+            if (tab[k] === undefined) tab[k] = t;
+        }
+        st.tab = tab;
+        st.cfr = cfr;
+    }
+    return st;
+}
+
+function _qtpStepMap(st, t) {
+    if (st.affine) return st.a + st.b * t;
+    var k = Math.round(t * st.cfr);
+    if (st.tab[k] !== undefined) return st.tab[k];
+    for (var d = 1; d <= 3; d++) {
+        if (st.tab[k - d] !== undefined) return st.tab[k - d] + d / st.cfr;
+        if (st.tab[k + d] !== undefined) return st.tab[k + d] - d / st.cfr;
+    }
+    return null;
+}
+
+function _qtpMapThrough(steps, t) {
+    for (var i = 0; i < steps.length; i++) {
+        t = _qtpStepMap(steps[i], t);
+        if (t === null) return null;
+    }
+    return t;
+}
+
+function _qtpCompose(steps) {
+    var a = 0, b = 1;
+    for (var i = 0; i < steps.length; i++) {
+        if (!steps[i].affine) return null;
+        a = steps[i].a + steps[i].b * a;
+        b = steps[i].b * b;
+    }
+    return { a: a, b: b };
+}
+
+// Does comp X contain comp T somewhere inside?
+function _qtpContains(X, T, depth) {
+    if (depth > 20) return false;
+    for (var i = 1; i <= X.numLayers; i++) {
+        var s = X.layer(i).source;
+        if (s && (s instanceof CompItem)) {
+            if (s.id === T.id || _qtpContains(s, T, depth + 1)) return true;
+        }
+    }
+    return false;
+}
+
+function _qtpIsAudioSource(A, target) {
+    if (_qtpIsAudioRef(A)) return false;
+    if (!(A instanceof AVLayer) || !A.source || !A.hasAudio || !A.audioEnabled) return false;
+    if (A.source instanceof CompItem) {
+        if (_qtpIsGuideComp(A.source)) return false;
+        if (A.source.id === target.id || _qtpContains(A.source, target, 0)) return false;
+    }
+    return true;
+}
+
+// Walk up from comp. At each level prefer a selected instance, else the first.
 function _qtpParentChain(comp) {
-    var chain = [], cur = comp, offset = 0, multi = false, warped = null;
-    var seen = {};
+    var levels = [], steps = [], multi = false, cur = comp, seen = {};
     seen[comp.id] = true;
     for (var depth = 0; depth < 30; depth++) {
         var users = cur.usedIn;
         if (!users || users.length === 0) break;
-        var found = null, count = 0;
+        var pick = null, pickSel = null, count = 0;
         for (var u = 0; u < users.length; u++) {
             var P = users[u];
+            if (_qtpIsGuideComp(P)) continue;
             for (var i = 1; i <= P.numLayers; i++) {
                 var L = P.layer(i);
-                if (L.source === cur && !_qtpIsAudioRef(L)) {
+                if (L.source && L.source.id === cur.id && !_qtpIsAudioRef(L)) {
                     count++;
-                    if (!found) found = { comp: P, layer: L };
+                    if (!pick) pick = L;
+                    if (!pickSel && L.selected) pickSel = L;
                 }
             }
         }
-        if (!found || seen[found.comp.id]) break;
+        var inst = pickSel || pick;
+        if (!inst || seen[inst.containingComp.id]) break;
         if (count > 1) multi = true;
-        var inst = found.layer;
-        if (inst.timeRemapEnabled || Math.abs(inst.stretch - 100) > 0.001) {
-            warped = found.comp.name;
-            break;
-        }
-        seen[found.comp.id] = true;
-        offset += inst.startTime;
-        chain.push({ comp: found.comp, layer: inst, offset: offset });
-        cur = found.comp;
+        seen[inst.containingComp.id] = true;
+        steps = steps.concat([_qtpMakeStep(inst, cur)]);
+        levels.push({ comp: inst.containingComp, steps: steps.slice(0) });
+        cur = inst.containingComp;
     }
-    return { chain: chain, multi: multi, warped: warped, ancestors: seen };
+    return { levels: levels, multi: multi };
 }
 
-function _qtpCopyProp(src, dst, shift) {
+// ---- building guides -----------------------------------------------
+function _qtpNum(v, lo, hi, def) {
+    v = parseFloat(v);
+    if (isNaN(v)) return def;
+    return Math.max(lo, Math.min(hi, v));
+}
+
+function _qtpOpts(wave, posTop, h, op, dur) {
+    return {
+        wave: !(wave === 0 || wave === false),
+        posTop: !(posTop === 0 || posTop === false),
+        h: _qtpNum(h, 1, 100, 20),
+        op: _qtpNum(op, 0, 100, 50),
+        dur: _qtpNum(dur, 0.1, 30, 1)
+    };
+}
+
+function _qtpLevels(layer) {
+    var g = layer.property("ADBE Audio Group");
+    return g ? g.property("ADBE Audio Levels") : null;
+}
+
+// Put a copy of audio layer A into guide comp G so that at G time t it
+// plays what A plays at time _qtpMapThrough(steps, t) of its own comp.
+function _qtpAddRef(G, A, steps, suffix) {
+    var nl = null;
     try {
-        if (src.numKeys > 0) {
-            while (dst.numKeys > 0) dst.removeKey(1);
-            for (var k = 1; k <= src.numKeys; k++) dst.setValueAtTime(src.keyTime(k) - shift, src.keyValue(k));
+        nl = G.layers.add(A.source);
+        nl.name = A.name + (suffix ? " (" + suffix + ")" : "");
+        if (nl.hasVideo) nl.enabled = false;
+        nl.audioEnabled = true;
+        var lvSrc = _qtpLevels(A), lvDst = _qtpLevels(nl);
+        var aff = A.timeRemapEnabled ? null : _qtpCompose(steps);
+        if (aff && Math.abs(aff.b) > 1e-6) {
+            nl.stretch = A.stretch / aff.b;
+            nl.startTime = (A.startTime - aff.a) / aff.b;
+            var i1 = (A.inPoint - aff.a) / aff.b, o1 = (A.outPoint - aff.a) / aff.b;
+            nl.outPoint = Math.max(i1, o1);
+            nl.inPoint = Math.min(i1, o1);
+            if (lvSrc && lvDst) {
+                if (lvSrc.numKeys > 0) {
+                    for (var k = 1; k <= lvSrc.numKeys; k++) lvDst.setValueAtTime((lvSrc.keyTime(k) - aff.a) / aff.b, lvSrc.keyValue(k));
+                } else {
+                    lvDst.setValue(lvSrc.value);
+                }
+            }
         } else {
-            dst.setValue(src.value);
+            // Not a straight line: sample every frame into time remap keys.
+            var fps = G.frameRate, n = Math.ceil(G.duration * fps);
+            var R = A.timeRemapEnabled ? A.property("ADBE Time Remapping") : null;
+            var kA = A.stretch / 100;
+            var times = [], vals = [], lvT = [], lvV = [];
+            for (var f = 0; f <= n; f++) {
+                var tc = f / fps, tp = _qtpMapThrough(steps, tc);
+                if (tp === null || tp < A.inPoint || tp > A.outPoint) continue;
+                times.push(tc);
+                vals.push(R ? R.valueAtTime(tp, false) : (tp - A.startTime) / kA);
+                if (lvSrc && lvSrc.numKeys > 0) { lvT.push(tc); lvV.push(lvSrc.valueAtTime(tp, false)); }
+            }
+            if (times.length < 2) { nl.remove(); return null; }
+            nl.startTime = 0;
+            nl.timeRemapEnabled = true;
+            nl.outPoint = times[times.length - 1] + 1 / fps;
+            nl.inPoint = times[0];
+            var TR = nl.property("ADBE Time Remapping");
+            var autoT = [];
+            for (var ak = 1; ak <= TR.numKeys; ak++) autoT.push(TR.keyTime(ak));
+            TR.setValuesAtTimes(times, vals);
+            // drop the two keys AE made when time remap was switched on
+            for (var at = 0; at < autoT.length; at++) {
+                var fi = Math.round(autoT[at] * fps);
+                if (Math.abs(autoT[at] - fi / fps) < 1e-4 && fi >= Math.round(times[0] * fps) && fi <= Math.round(times[times.length - 1] * fps)) continue;
+                var ki = TR.nearestKeyIndex(autoT[at]);
+                if (ki >= 1 && Math.abs(TR.keyTime(ki) - autoT[at]) < 1e-4) TR.removeKey(ki);
+            }
+            if (lvSrc && lvDst) {
+                if (lvT.length > 0) lvDst.setValuesAtTimes(lvT, lvV);
+                else lvDst.setValue(lvSrc.value);
+            }
         }
-    } catch (e) {}
+        return nl;
+    } catch (e) {
+        try { if (nl) nl.remove(); } catch (e2) {}
+        return null;
+    }
 }
 
-function bringAudioRef() {
+function _qtpAddWaveStrip(G, refs, opts, folder) {
+    var w = G.width, h = Math.max(8, Math.round(G.height * opts.h / 100));
+    var y = opts.posTop ? h / 2 : G.height - h / 2;
+    var line = Math.max(2, Math.round(w / 960));
+    function solid(color, name, sw) {
+        var L = G.layers.addSolid(color, name, sw, h, G.pixelAspect);
+        try { L.source.parentFolder = folder; } catch (e) {}
+        L.property("ADBE Transform Group").property("ADBE Position").setValue([w / 2, y]);
+        return L;
+    }
+    var bg = solid([0.06, 0.06, 0.06], "Strip", w);
+    bg.property("ADBE Transform Group").property("ADBE Opacity").setValue(opts.op);
+    var wv = solid([0, 0, 0], "Waveform", w);
+    solid([1, 0.83, 0], "Playhead", line);
+    // Layers are in their final order now, so the layer indexes stay put.
+    var fxp = wv.property("ADBE Effect Parade");
+    for (var r = 0; r < refs.length; r++) {
+        try {
+            var fx = fxp.addProperty("ADBE AudWave");
+            fx.name = "Waveform " + (r + 1);
+            fx.property("ADBE AudWave-0001").setValue(refs[r].index);
+            fx.property("ADBE AudWave-0002").setValue([0, h / 2]);
+            fx.property("ADBE AudWave-0003").setValue([w, h / 2]);
+            fx.property("ADBE AudWave-0005").setValue(Math.min(1000, Math.max(60, Math.round(w / 4))));
+            fx.property("ADBE AudWave-0006").setValue(h * 0.9);
+            fx.property("ADBE AudWave-0007").setValue(opts.dur * 1000);
+            fx.property("ADBE AudWave-0008").setValue(0);
+            fx.property("ADBE AudWave-0009").setValue(line);
+            fx.property("ADBE AudWave-0010").setValue(0);
+            fx.property("ADBE AudWave-0012").setValue([1, 0.294, 0.294]);
+            fx.property("ADBE AudWave-0013").setValue([1, 0.294, 0.294]);
+            fx.property("ADBE AudWave-0014").setValue(1);
+            fx.property("ADBE AudWave-0015").setValue(1);
+            fx.property("ADBE AudWave-0016").setValue(r === 0 ? 0 : 1);
+        } catch (e2) {}
+    }
+}
+
+// sources: [{ layer: A, steps: [...], suffix: "" }]
+function _qtpBuildGuide(T, sources, opts, kind, orange) {
+    _qtpRemoveAudioRefs(T);
+    var folder = _qtpGuideFolder(true);
+    var G = app.project.items.addComp("[Audio] " + T.name, T.width, T.height, T.pixelAspect, T.duration, T.frameRate);
+    G.parentFolder = folder;
+    G.comment = QTP_GUIDE_TAG + "|" + kind;
+    var refs = [], firstName = "";
+    for (var s = 0; s < sources.length; s++) {
+        var r = _qtpAddRef(G, sources[s].layer, sources[s].steps, sources[s].suffix);
+        if (r) { refs.push(r); if (!firstName) firstName = sources[s].layer.name; }
+    }
+    if (refs.length === 0) { _qtpDropGuideComp(G); _qtpCleanFolder(); return 0; }
+    if (opts.wave) _qtpAddWaveStrip(G, refs, opts, folder);
+    var gl = T.layers.add(G);
+    gl.moveToBeginning();
+    gl.name = "[Audio] " + firstName + (refs.length > 1 ? " +" + (refs.length - 1) : "");
+    gl.comment = QTP_AUDIO_TAG;
+    gl.guideLayer = true;
+    gl.audioEnabled = true;
+    gl.label = orange ? 11 : 2;
+    gl.locked = true;
+    return refs.length;
+}
+
+// ---- Add to comp (pull) ------------------------------------------
+function bringAudioRef(wave, posTop, h, op, dur) {
     var comp = app.project.activeItem;
     if (!(comp instanceof CompItem)) return "ERR:Open the precomp you are animating first.";
+    if (_qtpIsGuideComp(comp)) return "ERR:This is an audio guide comp. Open the precomp you are animating.";
+    var opts = _qtpOpts(wave, posTop, h, op, dur);
     var info = _qtpParentChain(comp);
-    if (info.chain.length === 0) {
-        if (info.warped) return "ERR:The layer for this comp in " + info.warped + " is time-remapped or stretched, so the audio can't be lined up.";
-        return "ERR:This comp isn't used inside another comp.";
-    }
-
-    var added = 0, skipped = 0;
-    app.beginUndoGroup("QTP Audio Ref");
-    try {
-        _qtpRemoveAudioRefs(comp);
-        for (var c = 0; c < info.chain.length; c++) {
-            var lvl = info.chain[c];
-            var P = lvl.comp;
-            for (var i = 1; i <= P.numLayers; i++) {
-                var A = P.layer(i);
-                if (A === lvl.layer || _qtpIsAudioRef(A)) continue;
-                if (!(A instanceof AVLayer) || !A.hasAudio || !A.audioEnabled || !A.source) continue;
-                if (A.source instanceof CompItem && info.ancestors[A.source.id]) { skipped++; continue; }
-                try {
-                    var nl = comp.layers.add(A.source);
-                    if (Math.abs(A.stretch - 100) > 0.001) nl.stretch = A.stretch;
-                    nl.startTime = A.startTime - lvl.offset;
-                    if (A.timeRemapEnabled) {
-                        nl.timeRemapEnabled = true;
-                        _qtpCopyProp(A.property("ADBE Time Remapping"), nl.property("ADBE Time Remapping"), lvl.offset);
-                    }
-                    nl.inPoint = A.inPoint - lvl.offset;
-                    nl.outPoint = A.outPoint - lvl.offset;
-                    var srcLv = A.property("ADBE Audio Group");
-                    var dstLv = nl.property("ADBE Audio Group");
-                    if (srcLv && dstLv) _qtpCopyProp(srcLv.property("ADBE Audio Levels"), dstLv.property("ADBE Audio Levels"), lvl.offset);
-                    nl.name = "[REF] " + A.name + (c > 0 ? " (" + P.name + ")" : "");
-                    nl.comment = QTP_AUDIO_TAG;
-                    if (nl.hasVideo) nl.enabled = false;
-                    nl.audioEnabled = true;
-                    nl.guideLayer = true;
-                    nl.label = 2;
-                    nl.moveToEnd();
-                    nl.locked = true;
-                    added++;
-                } catch (eAdd) {
-                    skipped++;
-                    try { if (nl) { nl.locked = false; nl.remove(); } } catch (eRm) {}
-                }
-                nl = null;
-            }
+    if (info.levels.length === 0) return "ERR:This comp isn't inside another comp.";
+    var sources = [];
+    for (var c = 0; c < info.levels.length; c++) {
+        var P = info.levels[c].comp;
+        for (var i = 1; i <= P.numLayers; i++) {
+            var A = P.layer(i);
+            if (_qtpIsAudioSource(A, comp)) sources.push({ layer: A, steps: info.levels[c].steps, suffix: c > 0 ? P.name : "" });
         }
-    } finally {
-        app.endUndoGroup();
     }
-
-    var notes = [];
-    if (info.multi) notes.push("comp is used in more than one place, followed " + info.chain[0].comp.name);
-    if (info.warped) notes.push("stopped at " + info.warped + " (time-remapped or stretched)");
-    if (skipped > 0) notes.push(skipped + " skipped");
-    if (added === 0) return "WARN:No audio found in " + info.chain[0].comp.name + (notes.length ? " (" + notes.join("; ") + ")" : "");
-    var msg = "Added " + added + " audio ref(s) from " + info.chain[0].comp.name;
-    if (notes.length) return "WARN:" + msg + " (" + notes.join("; ") + ")";
+    var path = [comp.name];
+    for (var p = 0; p < info.levels.length; p++) path.unshift(info.levels[p].comp.name);
+    var added = 0;
+    app.beginUndoGroup("QTP Audio: Add to comp");
+    try { added = _qtpBuildGuide(comp, sources, opts, "pull", info.multi); } finally { app.endUndoGroup(); }
+    if (added === 0) return "WARN:No audio found above this comp (" + path.join(" > ") + ")";
+    var msg = "Added " + added + " audio from " + path.join(" > ");
+    if (info.multi) return "WARN:" + msg + ". This comp is used in more than one place; select the instance to follow and press again.";
     return msg;
 }
 
 function removeAudioRef() {
     var comp = app.project.activeItem;
     if (!(comp instanceof CompItem)) return "ERR:Open a composition first.";
-    app.beginUndoGroup("QTP Remove Audio Ref");
     var n = 0;
-    try { n = _qtpRemoveAudioRefs(comp); } finally { app.endUndoGroup(); }
-    if (n === 0) return "WARN:No audio refs in this comp.";
-    return "Removed " + n + " audio ref(s)";
+    app.beginUndoGroup("QTP Audio: Remove");
+    try { n = _qtpRemoveAudioRefs(comp); _qtpCleanFolder(); } finally { app.endUndoGroup(); }
+    if (n === 0) return "WARN:No audio guide in this comp.";
+    return "Removed the audio guide";
 }
+
+// ---- Push --------------------------------------------------------
+function _qtpOverlaps(X, steps, srcs) {
+    var aff = _qtpCompose(steps);
+    if (!aff) return true;
+    var t1 = aff.a + aff.b * X.inPoint, t2 = aff.a + aff.b * X.outPoint;
+    var lo = Math.min(t1, t2), hi = Math.max(t1, t2);
+    for (var s = 0; s < srcs.length; s++) {
+        if (srcs[s].inPoint < hi && srcs[s].outPoint > lo) return true;
+    }
+    return false;
+}
+
+function _qtpDeletePushed() {
+    var p = app.project, comps = [], n = 0;
+    for (var i = 1; i <= p.numItems; i++) {
+        var it = p.item(i);
+        if (_qtpIsGuideComp(it) && it.comment === QTP_GUIDE_TAG + "|push") comps.push(it);
+    }
+    for (var c = 0; c < comps.length; c++) {
+        var G = comps[c], users = G.usedIn;
+        for (var u = 0; u < users.length; u++) {
+            var T = users[u];
+            for (var l = T.numLayers; l >= 1; l--) {
+                var L = T.layer(l);
+                if (L.source && L.source.id === G.id) { L.locked = false; L.remove(); }
+            }
+        }
+        _qtpDropGuideComp(G);
+        n++;
+    }
+    return n;
+}
+
+function _qtpPushFrom(P, srcs, opts) {
+    var done = {}, order = [];
+    function walk(C, steps, depth) {
+        if (depth > 12) return;
+        for (var i = 1; i <= C.numLayers; i++) {
+            var X = C.layer(i);
+            if (!(X instanceof AVLayer) || !X.source || !(X.source instanceof CompItem)) continue;
+            if (_qtpIsAudioRef(X) || _qtpIsGuideComp(X.source) || X.source.id === P.id) continue;
+            var K = X.source;
+            var st = [_qtpMakeStep(X, K)].concat(steps);
+            if (!_qtpOverlaps(X, steps, srcs)) continue;
+            if (done[K.id]) { done[K.id].multi = true; continue; }
+            done[K.id] = { comp: K, steps: st, multi: false };
+            order.push(K.id);
+            walk(K, st, depth + 1);
+        }
+    }
+    walk(P, [], 0);
+    var count = 0, orange = 0;
+    for (var o = 0; o < order.length; o++) {
+        var d = done[order[o]], sources = [];
+        for (var s = 0; s < srcs.length; s++) {
+            if (_qtpIsAudioSource(srcs[s], d.comp)) sources.push({ layer: srcs[s], steps: d.steps, suffix: "" });
+        }
+        if (sources.length === 0) continue;
+        if (_qtpBuildGuide(d.comp, sources, opts, "push", d.multi) > 0) {
+            count++;
+            if (d.multi) orange++;
+        }
+    }
+    return { count: count, orange: orange };
+}
+
+function _qtpLayerRef(L) {
+    var id = "";
+    try { if (typeof L.id === "number") id = String(L.id); } catch (e) {}
+    return id + "@" + L.index;
+}
+
+function _qtpFindLayer(C, ref) {
+    var parts = ref.split("@"), id = parts[0], idx = parseInt(parts[1], 10);
+    if (id !== "") {
+        for (var i = 1; i <= C.numLayers; i++) {
+            try { if (String(C.layer(i).id) === id) return C.layer(i); } catch (e) {}
+        }
+        return null;
+    }
+    return (idx >= 1 && idx <= C.numLayers) ? C.layer(idx) : null;
+}
+
+function _qtpPushMessage(r, nSrc) {
+    if (r.count === 0) return "WARN:No nested comp plays this audio.";
+    var msg = "Pushed " + nSrc + " audio into " + r.count + " comp(s)";
+    if (r.orange > 0) return "WARN:" + msg + ". " + r.orange + " comp(s) are used in more than one place (orange), so their timing follows the first one.";
+    return msg;
+}
+
+function pushAudioGuides(wave, posTop, h, op, dur) {
+    var P = app.project.activeItem;
+    if (!(P instanceof CompItem)) return "ERR:Open the comp that has the music first.";
+    if (_qtpIsGuideComp(P)) return "ERR:This is an audio guide comp.";
+    var sel = P.selectedLayers, srcs = [], refs = [];
+    for (var i = 0; i < sel.length; i++) {
+        if (_qtpIsAudioSource(sel[i], P)) { srcs.push(sel[i]); refs.push(_qtpLayerRef(sel[i])); }
+    }
+    if (srcs.length === 0) return "ERR:Select the music / dialogue layers (audio on) first.";
+    var opts = _qtpOpts(wave, posTop, h, op, dur);
+    var r;
+    app.beginUndoGroup("QTP Audio: Push");
+    try {
+        _qtpDeletePushed();
+        r = _qtpPushFrom(P, srcs, opts);
+        var f = _qtpGuideFolder(r.count > 0);
+        if (f) f.comment = r.count > 0 ? "push|" + P.id + "|" + refs.join(",") : "";
+        _qtpCleanFolder();
+    } finally { app.endUndoGroup(); }
+    return _qtpPushMessage(r, srcs.length);
+}
+
+function refreshPushedAudio(wave, posTop, h, op, dur) {
+    var f = _qtpGuideFolder(false);
+    var rec = f ? String(f.comment) : "";
+    if (rec.indexOf("push|") !== 0) return "ERR:Nothing pushed yet. Select the audio and press Push.";
+    var parts = rec.split("|"), P = null;
+    for (var i = 1; i <= app.project.numItems; i++) {
+        var it = app.project.item(i);
+        if ((it instanceof CompItem) && String(it.id) === parts[1]) { P = it; break; }
+    }
+    if (!P) return "ERR:The comp with the pushed audio is gone. Select the audio and press Push again.";
+    var refs = parts[2] ? parts[2].split(",") : [], srcs = [];
+    for (var k = 0; k < refs.length; k++) {
+        var L = _qtpFindLayer(P, refs[k]);
+        if (L && _qtpIsAudioSource(L, P)) srcs.push(L);
+    }
+    if (srcs.length === 0) return "ERR:The pushed audio layers are gone. Select the audio and press Push again.";
+    var opts = _qtpOpts(wave, posTop, h, op, dur);
+    var r;
+    app.beginUndoGroup("QTP Audio: Refresh");
+    try {
+        _qtpDeletePushed();
+        r = _qtpPushFrom(P, srcs, opts);
+    } finally { app.endUndoGroup(); }
+    return _qtpPushMessage(r, srcs.length).replace("Pushed", "Refreshed");
+}
+
+function deletePushedAudio() {
+    var n = 0;
+    app.beginUndoGroup("QTP Audio: Delete pushed");
+    try {
+        n = _qtpDeletePushed();
+        var f = _qtpGuideFolder(false);
+        if (f) f.comment = "";
+        _qtpCleanFolder();
+    } finally { app.endUndoGroup(); }
+    if (n === 0) return "WARN:No pushed audio guides in this project.";
+    return "Deleted " + n + " pushed audio guide(s)";
+}
+
 
 // ============================================================
 // Reduce Project

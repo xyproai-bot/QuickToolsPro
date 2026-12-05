@@ -91,10 +91,10 @@
           <input type="number" id="wig-opac" class="num" value="20" min="0" aria-label="Opacity amount (%)" />
         </div>
         <div class="btn-pair">
-          <button class="text-btn primary" id="wig-apply" aria-label="Apply Wiggle"
-            data-tooltip-info="Add wiggle to the selected layers. Press again to update the numbers; it will not stack.">Apply</button>
-          <button class="text-btn" id="wig-remove" aria-label="Remove Wiggle"
-            data-tooltip-info="Remove the wiggle and its sliders from the selected layers">Remove</button>
+          <button class="tool-btn primary" id="wig-apply" aria-label="Apply"
+            data-tooltip-info="Add wiggle to the selected layers. Press again to update the numbers; it will not stack."><img src="./icons/img/btn_check.svg" alt="" /></button>
+          <button class="tool-btn" id="wig-remove" aria-label="Remove"
+            data-tooltip-info="Remove the wiggle and its sliders from the selected layers"><img src="./icons/img/btn_close.svg" alt="" /></button>
         </div>
       </section>
 
@@ -128,8 +128,10 @@
       <section class="card card-remap" aria-label="Time Remap">
         <h3 class="card-title">Time Remap</h3>
         <div class="btn-pair">
-          <button class="text-btn primary" id="btn-remap-apply">reMap</button>
-          <button class="text-btn" id="btn-remap-delete">delete</button>
+          <button class="tool-btn primary" id="btn-remap-apply" aria-label="Time Remap"
+            data-tooltip-info="Turn on time remapping for the selected layers"><img src="./icons/img/btn_remapApply.svg" alt="" /></button>
+          <button class="tool-btn" id="btn-remap-delete" aria-label="Remove"
+            data-tooltip-info="Turn time remapping off for the selected layers"><img src="./icons/img/btn_trash.svg" alt="" /></button>
         </div>
         <label class="check">
           <input type="checkbox" id="remap-minus-frame" />
@@ -137,13 +139,13 @@
           <span>-1 frame</span>
         </label>
         <div class="seg" role="radiogroup" aria-label="Loop">
-          <label><input type="radio" name="remap-loop" value="off" checked /><span>OFF</span></label>
-          <label><input type="radio" name="remap-loop" value="loopOut" /><span>OUT</span></label>
-          <label><input type="radio" name="remap-loop" value="loopIn" /><span>IN</span></label>
+          <label title="No loop"><input type="radio" name="remap-loop" value="off" checked /><span><img src="./icons/img/seg_off.svg" alt="" /></span></label>
+          <label title="Loop out (after the last key)"><input type="radio" name="remap-loop" value="loopOut" /><span><img src="./icons/img/seg_out.svg" alt="" /></span></label>
+          <label title="Loop in (before the first key)"><input type="radio" name="remap-loop" value="loopIn" /><span><img src="./icons/img/seg_in.svg" alt="" /></span></label>
         </div>
         <div class="seg" role="radiogroup" aria-label="Loop type">
-          <label><input type="radio" name="remap-type" value="cycle" checked /><span>cycle</span></label>
-          <label><input type="radio" name="remap-type" value="pingpong" /><span>ping-pong</span></label>
+          <label title="Cycle"><input type="radio" name="remap-type" value="cycle" checked /><span><img src="./icons/img/seg_cycle.svg" alt="" /></span></label>
+          <label title="Ping-pong"><input type="radio" name="remap-type" value="pingpong" /><span><img src="./icons/img/seg_pingpong.svg" alt="" /></span></label>
         </div>
       </section>
 
@@ -151,30 +153,54 @@
       <section class="card card-loop" aria-label="Loop Keys">
         <h3 class="card-title">Loop Keys</h3>
         <div class="seg" role="radiogroup" aria-label="Loop direction">
-          <label><input type="radio" name="loop-dir" value="out" checked /><span>OUT</span></label>
-          <label><input type="radio" name="loop-dir" value="in" /><span>IN</span></label>
+          <label title="Loop out (after the last key)"><input type="radio" name="loop-dir" value="out" checked /><span><img src="./icons/img/seg_out.svg" alt="" /></span></label>
+          <label title="Loop in (before the first key)"><input type="radio" name="loop-dir" value="in" /><span><img src="./icons/img/seg_in.svg" alt="" /></span></label>
         </div>
         <div class="seg" role="radiogroup" aria-label="Loop type">
-          <label><input type="radio" name="loop-type" value="cycle" checked /><span>cycle</span></label>
-          <label><input type="radio" name="loop-type" value="pingpong" /><span>ping-pong</span></label>
-          <label><input type="radio" name="loop-type" value="offset" /><span>offset</span></label>
+          <label title="Cycle"><input type="radio" name="loop-type" value="cycle" checked /><span><img src="./icons/img/seg_cycle.svg" alt="" /></span></label>
+          <label title="Ping-pong"><input type="radio" name="loop-type" value="pingpong" /><span><img src="./icons/img/seg_pingpong.svg" alt="" /></span></label>
+          <label title="Offset (keeps adding)"><input type="radio" name="loop-type" value="offset" /><span><img src="./icons/img/seg_offset.svg" alt="" /></span></label>
         </div>
         <div class="btn-pair">
-          <button class="text-btn primary" id="loop-apply" aria-label="Loop Keys"
-            data-tooltip-info="Loop the selected properties. With only layers selected, every property with 2+ keyframes is looped. Your own expressions are never overwritten.">Loop</button>
-          <button class="text-btn" id="loop-remove" aria-label="Remove Loop"
-            data-tooltip-info="Remove loopIn / loopOut from the selected properties (or layers)">Remove</button>
+          <button class="tool-btn primary" id="loop-apply" aria-label="Loop"
+            data-tooltip-info="Loop the selected properties. With only layers selected, every property with 2+ keyframes is looped. Your own expressions are never overwritten."><img src="./icons/img/btn_loop.svg" alt="" /></button>
+          <button class="tool-btn" id="loop-remove" aria-label="Remove"
+            data-tooltip-info="Remove loopIn / loopOut from the selected properties (or layers)"><img src="./icons/img/btn_close.svg" alt="" /></button>
         </div>
       </section>
 
-      <!-- Audio Ref -->
-      <section class="card card-audio" aria-label="Audio Ref">
-        <h3 class="card-title">Audio Ref</h3>
-        <div class="btn-pair">
-          <button class="text-btn primary" id="aud-bring" aria-label="Bring Audio In"
-            data-tooltip-info="Copy the audio from the comps this precomp sits in, lined up in time, as locked guide layers. They play here but not in the parent comps. Press again to refresh.">Bring In</button>
-          <button class="text-btn" id="aud-remove" aria-label="Remove Audio Ref"
-            data-tooltip-info="Delete the audio ref layers from this comp">Remove</button>
+      <!-- Audio -->
+      <section class="card card-audio" aria-label="Audio">
+        <h3 class="card-title">Audio</h3>
+        <div class="tool-row cols-3">
+          <button class="tool-btn primary" id="aud-push" aria-label="Push"
+            data-tooltip-info="In the comp with the music: select the audio layers, then push them into every nested comp where they play. Each gets a guide layer at the top."><img src="./icons/img/btn_audioPush.svg" alt="" /></button>
+          <button class="tool-btn" id="aud-refresh" aria-label="Refresh"
+            data-tooltip-info="Re-run the last push after editing the audio or adding precomps. Works from any comp."><img src="./icons/img/btn_refresh.svg" alt="" /></button>
+          <button class="tool-btn" id="aud-delete" aria-label="Delete"
+            data-tooltip-info="Delete every pushed audio guide in this project. Your audio layers stay."><img src="./icons/img/btn_trash.svg" alt="" /></button>
+        </div>
+        <div class="tool-row cols-3">
+          <button class="tool-btn" id="aud-bring" aria-label="Add Here"
+            data-tooltip-info="Inside a precomp: add the audio from the comps above it as a guide layer at the top. Press again to refresh."><img src="./icons/img/btn_audioAdd.svg" alt="" /></button>
+          <button class="tool-btn" id="aud-remove" aria-label="Remove"
+            data-tooltip-info="Remove the audio guide from this comp"><img src="./icons/img/btn_audioRemove.svg" alt="" /></button>
+          <button class="tool-btn" id="aud-settings" aria-label="Wave"
+            data-tooltip-info="Waveform strip in the viewer: on/off, top or bottom, height, opacity, seconds shown"><img src="./icons/img/btn_settings.svg" alt="" /></button>
+        </div>
+        <div class="aud-settings" id="aud-settings-box" hidden>
+          <div class="aud-row">
+            <label class="check" title="Show the waveform strip in the viewer"><input type="checkbox" id="aud-wave" checked /><span class="check-box"></span><img class="ico" src="./icons/img/btn_waveView.svg" alt="Waveform" /></label>
+            <div class="seg" role="radiogroup" aria-label="Strip position">
+              <label title="Strip at the top"><input type="radio" name="aud-pos" value="top" checked /><span><img src="./icons/img/seg_top.svg" alt="" /></span></label>
+              <label title="Strip at the bottom"><input type="radio" name="aud-pos" value="bottom" /><span><img src="./icons/img/seg_bottom.svg" alt="" /></span></label>
+            </div>
+          </div>
+          <div class="aud-row aud-nums">
+            <label title="Strip height (% of the comp)">H%<input type="number" id="aud-h" class="num" value="20" min="1" max="100" /></label>
+            <label title="Strip opacity (%)">Op%<input type="number" id="aud-op" class="num" value="50" min="0" max="100" /></label>
+            <label title="Seconds shown across the strip">Sec<input type="number" id="aud-dur" class="num" value="1" min="0.1" max="30" step="0.1" /></label>
+          </div>
         </div>
       </section>
 
@@ -184,13 +210,13 @@
         <input type="text" id="snap-name" class="snap-name" placeholder="Name (comp name)" aria-label="File name" />
         <div class="snap-dest">
           <div class="seg" role="radiogroup" aria-label="Save to">
-            <label><input type="radio" name="snap-dest" value="project" checked /><span>Project</span></label>
-            <label><input type="radio" name="snap-dest" value="custom" /><span>Custom</span></label>
+            <label title="Project folder (Snapshots next to the .aep)"><input type="radio" name="snap-dest" value="project" checked /><span><img src="./icons/img/seg_project.svg" alt="" /></span></label>
+            <label title="Custom folder"><input type="radio" name="snap-dest" value="custom" /><span><img src="./icons/img/btn_folder.svg" alt="" /></span></label>
           </div>
-          <button class="text-btn mini" id="snap-pick" aria-label="Choose Folder"
-            data-tooltip-info="Choose the custom folder">&hellip;</button>
-          <button class="text-btn mini" id="snap-open" aria-label="Open Folder"
-            data-tooltip-info="Open the folder the PNGs are saved to">&#8599;</button>
+          <button class="tool-btn mini" id="snap-pick" aria-label="Choose Folder"
+            data-tooltip-info="Choose the custom folder"><img src="./icons/img/btn_folderPick.svg" alt="" /></button>
+          <button class="tool-btn mini" id="snap-open" aria-label="Open Folder"
+            data-tooltip-info="Open the folder the PNGs are saved to"><img src="./icons/img/btn_openFolder.svg" alt="" /></button>
         </div>
         <div class="snap-opts">
           <label class="check"><input type="checkbox" id="snap-import" /><span class="check-box"></span><span>Import</span></label>
@@ -225,11 +251,11 @@
         </div>
         <div class="comp-foot">
           <div class="seg" role="radiogroup" aria-label="Duration unit">
-            <label><input type="radio" name="cs-unit" value="frames" checked /><span>frames</span></label>
-            <label><input type="radio" name="cs-unit" value="seconds" /><span>seconds</span></label>
+            <label title="Duration in frames"><input type="radio" name="cs-unit" value="frames" checked /><span><img src="./icons/img/seg_frames.svg" alt="" /></span></label>
+            <label title="Duration in seconds"><input type="radio" name="cs-unit" value="seconds" /><span><img src="./icons/img/seg_seconds.svg" alt="" /></span></label>
           </div>
-          <button class="text-btn primary" id="cs-apply" aria-label="Set Comp"
-            data-tooltip-info="Change only the ticked settings on the comps selected in the Project panel (or the open comp). Layers are not moved.">Apply</button>
+          <button class="tool-btn primary" id="cs-apply" aria-label="Apply"
+            data-tooltip-info="Change only the ticked settings on the comps selected in the Project panel (or the open comp). Layers are not moved."><img src="./icons/img/btn_check.svg" alt="" /></button>
         </div>
       </section>
 
