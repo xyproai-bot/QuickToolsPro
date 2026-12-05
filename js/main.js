@@ -96,27 +96,10 @@ window.addEventListener("DOMContentLoaded", () => {
 
   // Simple tool buttons: [aria-label, jsx function, toast message]
   const simpleTools = [
-    ["Offset",       "offsetLayerAndKey()"],
-    ["Rename",       "showRenameWindow()"],
-    ["Expression",   "openAddExpressionWindow()"],
-    ["Ease Copy",    "copyEase()",            "Ease copied"],
-    ["Ease Paste",   "pasteEase()",           "Ease pasted"],
-    ["Effector",     "effectorTools()"],
-    ["Ani-Marker",   "AniMarker()"],
-    ["Randomize",    "randomProperty()"],
     ["Purge",        "app.purge(PurgeTarget.ALL_CACHES)", "Cache purged"],
     ["Sort",         "sortProject()",         "Project sorted"],
     ["Wiggle",       "wiggleControllerUI()"],
     ["Reduce",       "reduceProject()"],
-    ["Text Tool",    "textToolsUI()"],
-    ["Un-Precomp",   "unPreCompMain()"],
-    ["DUP-Comp",     "dupComp()"],
-    ["Select Path",  "runShowPathWithMasks()"],
-    ["Control Path", "runFullNullControlPath()"],
-    ["Motion Path",  "motionPath()"],
-    ["Color Control","colorControl()"],
-    ["Parent",       "parentSelectedLayersToLast()"],
-    ["Set Anchor",   "quickSetAnchor()"],
     ["Set Null",     "quickSetNull()"],
   ];
 
@@ -128,27 +111,6 @@ window.addEventListener("DOMContentLoaded", () => {
         if (toast && !_isEvalError(res)) showToast(toast, "ok");
       });
     });
-  });
-
-  // Buttons with shift modifier
-  const overBtn = document.querySelector('[aria-label="Overshoot"]');
-  if (overBtn) overBtn.addEventListener("click", (e) => {
-    cs.evalScript(`applyOverShootToSelected(${e.shiftKey})`);
-  });
-
-  const bounceBtn = document.querySelector('[aria-label="Bounce"]');
-  if (bounceBtn) bounceBtn.addEventListener("click", (e) => {
-    cs.evalScript(`applyBounceToSelected(${e.shiftKey})`);
-  });
-
-  const mergeBtn = document.querySelector('[aria-label="Merge"]');
-  if (mergeBtn) mergeBtn.addEventListener("click", (e) => {
-    cs.evalScript(e.shiftKey ? "mergeShape(true)" : "mergeShape()");
-  });
-
-  const splitBtn = document.querySelector('[aria-label="Split"]');
-  if (splitBtn) splitBtn.addEventListener("click", () => {
-    cs.evalScript("splitShape()");
   });
 
   // ── Collect Files ────────────────────────────────────────────────────────
@@ -432,94 +394,8 @@ window.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // ── Label Setup ──────────────────────────────────────────────────────────
-  const labelDropdown = document.getElementById("label-select");
-  const saveBtn       = document.querySelector('[aria-label="Save Label"]');
-  const selectBtn     = document.querySelector('[aria-label="Select label"]');
-  const enableBtn     = document.querySelector('[aria-label="Enable/Disable"]');
-
-  const labelMap = {
-    none: 0, red: 1, yellow: 2, aqua: 3, pink: 4, lavender: 5,
-    peach: 6, seafoam: 7, blue: 8, green: 9, purple: 10,
-    fuchsia: 11, tan: 12, olive: 13, orange: 14, brown: 15, magenta: 16
-  };
-
-  function getCurrentLabel() {
-    const selected = labelDropdown.value;
-    if (!selected || selected === "none") {
-      alert("Select label first.");
-      return null;
-    }
-    const labelVal = labelMap[selected];
-    if (labelVal === undefined) {
-      alert("Invalid label selected.");
-      return null;
-    }
-    return labelVal;
-  }
-
-  if (saveBtn) saveBtn.addEventListener("click", () => {
-    const labelVal = getCurrentLabel();
-    if (labelVal === null) return;
-    cs.evalScript(`saveLabel(${labelVal})`);
-  });
-
-  if (selectBtn) selectBtn.addEventListener("click", (e) => {
-    const isCtrl = e.ctrlKey || e.metaKey;
-
-    if (isCtrl) {
-      const labelVal = getCurrentLabel();
-      if (labelVal === null) return;
-      cs.evalScript(`selectLabelInverse(${labelVal})`);
-      return;
-    }
-
-    const isShift = e.shiftKey;
-    const labelVal = isShift ? "auto" : getCurrentLabel();
-    if (labelVal === null) return;
-
-    cs.evalScript(`selectLabel("${labelVal}")`, (res) => {
-      if (isShift && res !== "0") {
-        const labelName = Object.keys(labelMap).find(
-          (key) => labelMap[key] === parseInt(res)
-        );
-        if (labelName) labelDropdown.value = labelName;
-      }
-    });
-  });
-
-  if (enableBtn) enableBtn.addEventListener("click", (e) => {
-    const labelVal = getCurrentLabel();
-    if (labelVal === null) return;
-
-    let mode = "normal";
-    if (e.ctrlKey || e.metaKey) mode = "ctrl";
-    else if (e.shiftKey) mode = "shift";
-
-    cs.evalScript(`toggleEnable(${labelVal}, "${mode}")`);
-  });
-
   // ── Graph Tools ──────────────────────────────────────────────────────────
   const getFlag = () => document.getElementById("affect-layer")?.checked ? "true" : "false";
-
-  const btnMap = {
-    "btn-linear": "linear",
-    "btn-holdL": "holdL",
-    "btn-hold": "holdB",
-    "btn-holdR": "holdR",
-    "btn-auto": "auto",
-    "btn-cont": "cont",
-    "btn-ease-in": "easeIn",
-    "btn-ease-out": "easeOut",
-  };
-
-  Object.entries(btnMap).forEach(([id, mode]) => {
-    const el = document.getElementById(id);
-    if (!el) return;
-    el.addEventListener("click", () => {
-      evalAE(`setTemporalMode('${mode}', ${getFlag()})`);
-    });
-  });
 
   // ── Sliders (with debounce) ──────────────────────────────────────────────
   const bindSlider = (sliderId, inputId, jsxFn) => {
@@ -571,28 +447,10 @@ window.addEventListener("DOMContentLoaded", () => {
   bindSlider("ease-out-slider", "ease-out-input", "applyInfluenceOut");
   bindSlider("both-slider", "both-input", "applyInfluenceBoth");
 
-  // ── Speed input ──────────────────────────────────────────────────────────
-  const speedInput = document.getElementById("speed-input");
-  if (speedInput) {
-    speedInput.addEventListener("change", () => {
-      const v = parseFloat(speedInput.value);
-      if (!isNaN(v)) evalAE(`applySpeed(${v}, ${getFlag()})`);
-    });
-    speedInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        e.stopPropagation();
-        const v = parseFloat(speedInput.value);
-        if (!isNaN(v)) evalAE(`applySpeed(${v}, ${getFlag()})`);
-        speedInput.blur();
-      }
-    });
-  }
-
   // ── Anchor / Null Controls ───────────────────────────────────────────────
   const modeDropdown      = document.getElementById("mode-select");
   const ignoreMaskCheckbox = document.querySelector('[aria-label="Ignore Mask"]');
-  const anchorButtons     = document.querySelectorAll(".control-pad .button.large");
+  const anchorButtons     = document.querySelectorAll(".anchor-pad .pad-btn");
 
   const labelToXY = {
     "Top Left": [0, 0],    "Top Center": [0.5, 0],    "Top Right": [1, 0],
@@ -614,46 +472,6 @@ window.addEventListener("DOMContentLoaded", () => {
       }
     });
   });
-
-  // ── Scale Fit ────────────────────────────────────────────────────────────
-  const scaleFitBtn = document.querySelector('[aria-label="Scale Fit"]');
-  if (scaleFitBtn) {
-    scaleFitBtn.addEventListener("click", (e) => {
-      const mode = e.altKey ? "fill" : e.shiftKey ? "cover" : "contain";
-      cs.evalScript(`scaleLayersToFit("${mode}")`);
-    });
-  }
-
-  // ── Smart Precomp ────────────────────────────────────────────────────────
-  const smartPrecompBtn = document.querySelector('[aria-label="Smart Precomp"]');
-  if (smartPrecompBtn) {
-    smartPrecompBtn.addEventListener("click", () => {
-      cs.evalScript("smartPrecomp()", (res) => {
-        if (res && res.startsWith("Precomposed:")) showToast(res, "ok");
-      });
-    });
-  }
-
-  // ── Sequence Layers ──────────────────────────────────────────────────────
-  const sequenceBtn = document.querySelector('[aria-label="Sequence"]');
-  if (sequenceBtn) {
-    const seqOverlay   = document.getElementById("sequence-overlay");
-    const seqApplyBtn  = document.getElementById("seq-apply-btn");
-    const seqCancelBtn = document.getElementById("seq-cancel-btn");
-    const seqOverlap   = document.getElementById("seq-overlap");
-    const seqReverse   = document.getElementById("seq-reverse");
-
-    sequenceBtn.addEventListener("click", () => { seqOverlay.style.display = "flex"; });
-    seqCancelBtn.onclick = () => { seqOverlay.style.display = "none"; };
-    seqApplyBtn.onclick = () => {
-      const overlap = parseInt(seqOverlap.value) || 0;
-      const rev = seqReverse.checked;
-      seqOverlay.style.display = "none";
-      cs.evalScript(`sequenceLayers(${overlap}, ${rev})`, (res) => {
-        if (!_isEvalError(res)) showToast("Layers sequenced", "ok");
-      });
-    };
-  }
 
   // ── Project Stats ────────────────────────────────────────────────────────
   const statsBtn = document.querySelector('[aria-label="Stats"]');
@@ -793,9 +611,7 @@ window.addEventListener("DOMContentLoaded", () => {
     { id: "ease-in-input",  key: "qtp_ease_in"   },
     { id: "ease-out-input", key: "qtp_ease_out"  },
     { id: "both-input",     key: "qtp_ease_both" },
-    { id: "speed-input",    key: "qtp_speed"     },
     { id: "mode-select",    key: "qtp_anchor_mode"},
-    { id: "label-select",   key: "qtp_label"     },
   ];
   const checks = [
     { selector: '[aria-label="Ignore Mask"]', key: "qtp_ignore_mask"  },
