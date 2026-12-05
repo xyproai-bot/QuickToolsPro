@@ -8811,190 +8811,198 @@ function timeRemapUI() {
 }
 
 // Wiggle Controller UI ////////////////////////////////////////////////////
-function wiggleControllerUI() {
-    var comp = app.project.activeItem;
-    if (!(comp instanceof CompItem)) { alert("Select a composition first."); return; }
-    if (comp.selectedLayers.length === 0) { alert("Select at least one layer."); return; }
+// ============================================================
+// Wiggle (panel-driven, no dialog)
+// applyWiggle(freq, loopSec, posAmp, rotAmp, scaleAmp, opacAmp)
+//   amp < 0 means "leave this property alone".
+//   Re-applying updates the existing sliders and expressions
+//   instead of adding a second set. Properties that already have
+//   a non-Wiggle expression are skipped, never overwritten.
+// removeWiggle() clears what applyWiggle made (and the old
+//   "Wiggle Frequency / Wiggle Amplitude" setup from v1.0.x).
+// Both return a short message for the panel toast.
+// ============================================================
+var QTP_WIGGLE_TAG = "// QTP Wiggle";
+var QTP_WIGGLE_FREQ = "Wiggle Freq";
 
-    var win = new Window("dialog", "Wiggle Controller", undefined, { resizeable: false });
-    win.orientation = "column";
-    win.alignChildren = ["fill", "top"];
-    win.margins = 14;
-    win.spacing = 10;
-
-    // Parameters
-    var grpParams = win.add("panel", undefined, "Parameters");
-    grpParams.orientation = "column";
-    grpParams.alignChildren = ["fill", "top"];
-    grpParams.margins = 10;
-    grpParams.spacing = 8;
-
-    var grpFreq = grpParams.add("group");
-    grpFreq.add("statictext", undefined, "Frequency:");
-    var etFreq = grpFreq.add("edittext", undefined, "2");
-    etFreq.characters = 6;
-
-    var grpAmp = grpParams.add("group");
-    grpAmp.add("statictext", undefined, "Amplitude:");
-    var etAmp = grpAmp.add("edittext", undefined, "20");
-    etAmp.characters = 6;
-
-    // Loop option
-    var grpLoop = grpParams.add("group");
-    var chkLoop = grpLoop.add("checkbox", undefined, "Loop");
-    chkLoop.value = true;
-    grpLoop.add("statictext", undefined, "Seconds:");
-    var etSec = grpLoop.add("edittext", undefined, "10");
-    etSec.characters = 5;
-
-    // Properties
-    var grpProps = win.add("panel", undefined, "Select Properties");
-    grpProps.orientation = "column";
-    grpProps.alignChildren = ["left", "top"];
-    grpProps.margins = 10;
-    grpProps.spacing = 6;
-
-    var chkPos = grpProps.add("checkbox", undefined, "Position");
-    chkPos.value = true;
-    var chkRot = grpProps.add("checkbox", undefined, "Rotation");
-    var chkScale = grpProps.add("checkbox", undefined, "Scale");
-    var chkOpacity = grpProps.add("checkbox", undefined, "Opacity");
-
-    // Buttons
-    var grpBtn = win.add("group");
-    grpBtn.alignment = ["center", "top"];
-    grpBtn.spacing = 8;
-    var btnApply = grpBtn.add("button", undefined, "Apply Wiggle");
-    var btnRemove = grpBtn.add("button", undefined, "Remove Wiggle");
-    var btnCancel = grpBtn.add("button", undefined, "Cancel");
-
-    btnCancel.onClick = function() { win.close(); };
-
-    // Build wiggle expression with slider references
-    function buildWiggleExpr(freqSlider, ampSlider, useLoop, loopSec) {
-        var expr = "";
-        expr += "var freq = thisLayer.effect('" + freqSlider + "')('Slider').value;\n";
-        expr += "var amp = thisLayer.effect('" + ampSlider + "')('Slider').value;\n";
-
-        if (useLoop) {
-            expr += "var loopTime = " + loopSec + ";\n";
-            expr += "var t = time % loopTime;\n";
-            expr += "var wiggle1 = wiggle(freq, amp, 1, 0.5, t);\n";
-            expr += "var wiggle2 = wiggle(freq, amp, 1, 0.5, t - loopTime);\n";
-            expr += "linear(t, 0, loopTime, wiggle1, wiggle2);\n";
-        } else {
-            expr += "wiggle(freq, amp);\n";
+function _qtpWiggleTargets(layer, key) {
+    var tr = layer.property("ADBE Transform Group");
+    var out = [];
+    if (!tr) return out;
+    try {
+        if (key === "pos") {
+            var pos = tr.property("ADBE Position");
+            if (pos && pos.dimensionsSeparated) {
+                var names = ["ADBE Position_0", "ADBE Position_1"];
+                if (layer.threeDLayer) names.push("ADBE Position_2");
+                for (var i = 0; i < names.length; i++) {
+                    var d = tr.property(names[i]);
+                    if (d) out.push(d);
+                }
+            } else if (pos) {
+                out.push(pos);
+            }
+        } else if (key === "rot") {
+            var r = tr.property("ADBE Rotate Z");
+            if (r) out.push(r);
+        } else if (key === "scale") {
+            var s = tr.property("ADBE Scale");
+            if (s) out.push(s);
+        } else if (key === "opac") {
+            var o = tr.property("ADBE Opacity");
+            if (o) out.push(o);
         }
-        return expr;
+    } catch (e) {}
+    return out;
+}
+
+function _qtpIsWiggleExpr(expr) {
+    return expr.indexOf(QTP_WIGGLE_TAG) === 0 ||
+        expr.indexOf("Wiggle Frequency") >= 0; // v1.0.x setup
+}
+
+function _qtpSetSlider(layer, name, val) {
+    var fx = layer.property("ADBE Effect Parade");
+    var eff = fx.property(name);
+    if (!eff || eff.matchName !== "ADBE Slider Control") {
+        eff = fx.addProperty("ADBE Slider Control");
+        eff.name = name;
+    }
+    eff.property(1).setValue(val);
+}
+
+function _qtpWiggleExpr(ampName, loopSec, uniform) {
+    var e = QTP_WIGGLE_TAG + "\n";
+    e += "var f = effect(\"" + QTP_WIGGLE_FREQ + "\")(1);\n";
+    e += "var a = effect(\"" + ampName + "\")(1);\n";
+    e += "var L = " + loopSec + ";\n";
+    e += "var v;\n";
+    e += "if (L > 0) {\n";
+    e += "  var t = time % L;\n";
+    e += "  v = linear(t, 0, L, wiggle(f, a, 1, 0.5, t), wiggle(f, a, 1, 0.5, t - L));\n";
+    e += "} else {\n";
+    e += "  v = wiggle(f, a);\n";
+    e += "}\n";
+    if (uniform) {
+        e += "var d = v[0] - value[0];\n";
+        e += "var o = [];\n";
+        e += "for (var i = 0; i < value.length; i++) o.push(value[i] + d);\n";
+        e += "o;";
+    } else {
+        e += "v;";
+    }
+    return e;
+}
+
+function applyWiggle(freq, loopSec, posAmp, rotAmp, scaleAmp, opacAmp) {
+    var comp = app.project.activeItem;
+    if (!(comp instanceof CompItem)) return "ERR:Select a composition first.";
+    var layers = comp.selectedLayers;
+    if (layers.length === 0) return "ERR:Select at least one layer.";
+
+    var props = [
+        { key: "pos",   amp: posAmp,   slider: "Wiggle Pos",     uniform: false },
+        { key: "rot",   amp: rotAmp,   slider: "Wiggle Rot",     uniform: false },
+        { key: "scale", amp: scaleAmp, slider: "Wiggle Scale",   uniform: true  },
+        { key: "opac",  amp: opacAmp,  slider: "Wiggle Opacity", uniform: false }
+    ];
+    var any = false;
+    for (var p = 0; p < props.length; p++) if (props[p].amp >= 0) any = true;
+    if (!any) return "ERR:Tick at least one property.";
+
+    loopSec = (loopSec > 0) ? loopSec : 0;
+    var applied = 0, skipped = 0, doneLayers = 0;
+
+    app.beginUndoGroup("QTP Wiggle");
+    try {
+        for (var i = 0; i < layers.length; i++) {
+            var layer = layers[i];
+            if (!layer.property("ADBE Effect Parade")) continue; // camera / light
+            var layerUsed = false;
+
+            for (var k = 0; k < props.length; k++) {
+                var P = props[k];
+                if (P.amp < 0) continue;
+                var targets = _qtpWiggleTargets(layer, P.key);
+                var expr = _qtpWiggleExpr(P.slider, loopSec, P.uniform);
+                var sliderMade = false;
+
+                for (var t = 0; t < targets.length; t++) {
+                    var prop = targets[t];
+                    if (!prop.canSetExpression) continue;
+                    var cur = prop.expression || "";
+                    if (cur !== "" && !_qtpIsWiggleExpr(cur)) { skipped++; continue; }
+                    if (!sliderMade) {
+                        _qtpSetSlider(layer, QTP_WIGGLE_FREQ, freq);
+                        _qtpSetSlider(layer, P.slider, P.amp);
+                        sliderMade = true;
+                    }
+                    prop.expression = expr;
+                    prop.expressionEnabled = true;
+                    applied++;
+                    layerUsed = true;
+                }
+            }
+            if (layerUsed) doneLayers++;
+            // Drop the old v1.0.x sliders if this layer had them
+            _qtpRemoveSliders(layer, ["Wiggle Frequency", "Wiggle Amplitude"]);
+        }
+    } finally {
+        app.endUndoGroup();
     }
 
-    // Apply
-    btnApply.onClick = function() {
-        var freq = parseFloat(etFreq.text) || 2;
-        var amp = parseFloat(etAmp.text) || 20;
-        var useLoop = chkLoop.value;
-        var loopSec = parseFloat(etSec.text) || 10;
-
-        var selProps = [];
-        if (chkPos.value) selProps.push("Position");
-        if (chkRot.value) selProps.push("Rotation");
-        if (chkScale.value) selProps.push("Scale");
-        if (chkOpacity.value) selProps.push("Opacity");
-
-        if (selProps.length === 0) { alert("Select at least one property."); return; }
-
-        // Re-fetch comp and selection because the window may stay open across changes
-        var curComp = app.project.activeItem;
-        if (!(curComp instanceof CompItem)) { alert("Select a composition first."); return; }
-        var layers = curComp.selectedLayers;
-        if (layers.length === 0) { alert("Select at least one layer."); return; }
-
-        app.beginUndoGroup("Apply Wiggle Controller");
-        for (var i = 0; i < layers.length; i++) {
-            var layer = layers[i];
-            var effects = layer.property("Effects");
-
-            // Add Frequency slider
-            var freqName = "Wiggle Frequency";
-            var freqEffect = effects.addProperty("ADBE Slider Control");
-            freqEffect.name = freqName;
-            freqEffect.property("Slider").setValue(freq);
-
-            // Add Amplitude slider
-            var ampName = "Wiggle Amplitude";
-            var ampEffect = effects.addProperty("ADBE Slider Control");
-            ampEffect.name = ampName;
-            ampEffect.property("Slider").setValue(amp);
-
-            // Apply expression to each selected property
-            for (var p = 0; p < selProps.length; p++) {
-                var propName = selProps[p];
-                var prop = null;
-
-                try {
-                    if (propName === "Position") {
-                        prop = layer.property("Transform").property("Position");
-                    } else if (propName === "Rotation") {
-                        prop = layer.property("Transform").property("Rotation");
-                        if (!prop) prop = layer.property("Transform").property("Z Rotation");
-                    } else if (propName === "Scale") {
-                        prop = layer.property("Transform").property("Scale");
-                    } else if (propName === "Opacity") {
-                        prop = layer.property("Transform").property("Opacity");
-                    }
-                } catch(e) {}
-
-                if (prop && prop.canSetExpression) {
-                    var expr = buildWiggleExpr(freqName, ampName, useLoop, loopSec);
-                    try {
-                        prop.expression = expr;
-                    } catch(e) {}
-                }
-            }
-        }
-
-        app.endUndoGroup();
-    };
-
-    // Remove
-    btnRemove.onClick = function() {
-        var curComp = app.project.activeItem;
-        if (!(curComp instanceof CompItem)) { alert("Select a composition first."); return; }
-        var layers = curComp.selectedLayers;
-        if (layers.length === 0) { alert("Select at least one layer."); return; }
-
-        app.beginUndoGroup("Remove Wiggle Controller");
-        var propNames = ["Position", "Rotation", "Z Rotation", "Scale", "Opacity"];
-
-        for (var i = 0; i < layers.length; i++) {
-            var layer = layers[i];
-
-            // Remove expressions containing Wiggle
-            for (var p = 0; p < propNames.length; p++) {
-                try {
-                    var prop = layer.property("Transform").property(propNames[p]);
-                    if (prop && prop.expression && prop.expression.indexOf("Wiggle") >= 0) {
-                        prop.expression = "";
-                    }
-                } catch(e) {}
-            }
-
-            // Remove slider effects (reverse loop to avoid index shift)
-            var effects = layer.property("Effects");
-            for (var ef = effects.numProperties; ef >= 1; ef--) {
-                var eff = effects.property(ef);
-                if (eff.name === "Wiggle Frequency" || eff.name === "Wiggle Amplitude") {
-                    eff.remove();
-                }
-            }
-        }
-
-        app.endUndoGroup();
-    };
-
-    win.center();
-    win.show();
+    var msg = "Wiggle on " + doneLayers + " layer(s)";
+    if (skipped > 0) msg = "WARN:" + msg + ", skipped " + skipped + " property(s) that already had an expression";
+    else if (applied === 0) msg = "ERR:Nothing was changed";
+    return msg;
 }
+
+function _qtpRemoveSliders(layer, names) {
+    var fx = layer.property("ADBE Effect Parade");
+    if (!fx) return;
+    for (var ef = fx.numProperties; ef >= 1; ef--) {
+        var eff = fx.property(ef);
+        for (var n = 0; n < names.length; n++) {
+            if (eff.name === names[n] && eff.matchName === "ADBE Slider Control") { eff.remove(); break; }
+        }
+    }
+}
+
+function removeWiggle() {
+    var comp = app.project.activeItem;
+    if (!(comp instanceof CompItem)) return "ERR:Select a composition first.";
+    var layers = comp.selectedLayers;
+    if (layers.length === 0) return "ERR:Select at least one layer.";
+
+    var keys = ["pos", "rot", "scale", "opac"];
+    var count = 0;
+    app.beginUndoGroup("QTP Remove Wiggle");
+    try {
+        for (var i = 0; i < layers.length; i++) {
+            var layer = layers[i];
+            var hit = false;
+            for (var k = 0; k < keys.length; k++) {
+                var targets = _qtpWiggleTargets(layer, keys[k]);
+                for (var t = 0; t < targets.length; t++) {
+                    var prop = targets[t];
+                    try {
+                        if (prop.canSetExpression && prop.expression && _qtpIsWiggleExpr(prop.expression)) {
+                            prop.expression = "";
+                            hit = true;
+                        }
+                    } catch (e) {}
+                }
+            }
+            _qtpRemoveSliders(layer, [QTP_WIGGLE_FREQ, "Wiggle Pos", "Wiggle Rot", "Wiggle Scale",
+                "Wiggle Opacity", "Wiggle Frequency", "Wiggle Amplitude"]);
+            if (hit) count++;
+        }
+    } finally {
+        app.endUndoGroup();
+    }
+    return "Wiggle removed from " + count + " layer(s)";
+}
+
 
 
 // ============================================================

@@ -67,25 +67,46 @@
           <option value="composition">Composition</option>
           <option value="target">Target</option>
         </select>
-        <label class="check">
-          <input type="checkbox" aria-label="Ignore Mask" />
-          <span class="check-box"></span>
-          <span>Ignore Mask</span>
-        </label>
-      </section>
-
-      <!-- Layer -->
-      <section class="card card-layer" aria-label="Layer">
-        <h3 class="card-title">Layer</h3>
-        <div class="tool-row">
+        <div class="anchor-foot">
+          <label class="check">
+            <input type="checkbox" aria-label="Ignore Mask" />
+            <span class="check-box"></span>
+            <span>Ignore Mask</span>
+          </label>
           <button class="tool-btn" aria-label="Set Null"
             data-tooltip-info="Add one null for the selected layers. Shift + Click: a null at each layer's anchor">
             <img src="./icons/img/btn_setNull.svg" alt="" />
           </button>
-          <button class="tool-btn" aria-label="Wiggle"
-            data-tooltip-info="Wiggle Controller with Slider Controls for selected layers">
-            <img src="./icons/img/btn_wiggle.svg" alt="" />
-          </button>
+        </div>
+      </section>
+
+      <!-- Wiggle -->
+      <section class="card card-wiggle" aria-label="Wiggle">
+        <h3 class="card-title">Wiggle</h3>
+        <div class="wig-props">
+          <span class="wig-lbl">Frequency</span>
+          <input type="number" id="wig-freq" class="num" value="2" min="0" step="0.5" aria-label="Wiggles per second" />
+          <label class="check" title="Seamless loop length in seconds">
+            <input type="checkbox" id="wig-loop" checked />
+            <span class="check-box"></span>
+            <span>Loop (sec)</span>
+          </label>
+          <input type="number" id="wig-loop-sec" class="num" value="10" min="1" aria-label="Loop seconds" />
+          <div class="wig-sep"></div>
+          <label class="check"><input type="checkbox" id="wig-pos-on" checked /><span class="check-box"></span><span>Position</span></label>
+          <input type="number" id="wig-pos" class="num" value="20" min="0" aria-label="Position amount (px)" />
+          <label class="check"><input type="checkbox" id="wig-rot-on" /><span class="check-box"></span><span>Rotation</span></label>
+          <input type="number" id="wig-rot" class="num" value="10" min="0" aria-label="Rotation amount (degrees)" />
+          <label class="check"><input type="checkbox" id="wig-scale-on" /><span class="check-box"></span><span>Scale</span></label>
+          <input type="number" id="wig-scale" class="num" value="5" min="0" aria-label="Scale amount (%)" />
+          <label class="check"><input type="checkbox" id="wig-opac-on" /><span class="check-box"></span><span>Opacity</span></label>
+          <input type="number" id="wig-opac" class="num" value="20" min="0" aria-label="Opacity amount (%)" />
+        </div>
+        <div class="btn-pair">
+          <button class="text-btn primary" id="wig-apply" aria-label="Apply Wiggle"
+            data-tooltip-info="Add wiggle to the selected layers. Press again to update the numbers; it will not stack.">Apply</button>
+          <button class="text-btn" id="wig-remove" aria-label="Remove Wiggle"
+            data-tooltip-info="Remove the wiggle and its sliders from the selected layers">Remove</button>
         </div>
       </section>
 

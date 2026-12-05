@@ -143,6 +143,12 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 .pad-btn:hover { border-color: var(--mainColor); background: #1c1c1c; }
 .pad-btn:active { background: #2c2c2c; }
 
+/* ── Anchor foot / Wiggle ──────────────────────────────── */
+.anchor-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.wig-lbl { color: var(--muted); padding-left: 1px; }
+.wig-sep { grid-column: 1 / -1; height: 1px; background: var(--card-border); }
+.wig-props { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 5px 6px; }
+
 /* ── Pop-up windows, toast, tooltip ────────────────────── */
 .fnr-lbl { width: 48px; flex-shrink: 0; font-size: 11px; color: var(--muted); }
 

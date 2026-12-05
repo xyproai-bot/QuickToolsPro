@@ -98,7 +98,6 @@ window.addEventListener("DOMContentLoaded", () => {
   const simpleTools = [
     ["Purge",        "app.purge(PurgeTarget.ALL_CACHES)", "Cache purged"],
     ["Sort",         "sortProject()",         "Project sorted"],
-    ["Wiggle",       "wiggleControllerUI()"],
     ["Reduce",       "reduceProject()"],
     ["Set Null",     "quickSetNull()"],
   ];
@@ -606,16 +605,59 @@ window.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  // ── Wiggle ───────────────────────────────────────────────────────────────
+  function showResult(res, okDefault) {
+    if (_isEvalError(res)) { showToast("Something went wrong in After Effects", "err", 4000); return; }
+    if (!res) { if (okDefault) showToast(okDefault, "ok"); return; }
+    if (res.indexOf("ERR:") === 0)  showToast(res.slice(4), "err", 4000);
+    else if (res.indexOf("WARN:") === 0) showToast(res.slice(5), "warn", 5000);
+    else showToast(res, "ok");
+  }
+
+  function numVal(id, fallback) {
+    const v = parseFloat(document.getElementById(id)?.value);
+    return isNaN(v) || v < 0 ? fallback : v;
+  }
+
+  function wigAmp(key, fallback) {
+    return document.getElementById(`wig-${key}-on`)?.checked ? numVal(`wig-${key}`, fallback) : -1;
+  }
+
+  const wigApply  = document.getElementById("wig-apply");
+  const wigRemove = document.getElementById("wig-remove");
+  if (wigApply) wigApply.addEventListener("click", () => {
+    const freq = numVal("wig-freq", 2);
+    const loop = document.getElementById("wig-loop")?.checked ? numVal("wig-loop-sec", 10) : 0;
+    const args = [freq, loop, wigAmp("pos", 20), wigAmp("rot", 10), wigAmp("scale", 5), wigAmp("opac", 20)];
+    cs.evalScript(`applyWiggle(${args.join(", ")})`, (res) => showResult(res));
+  });
+  if (wigRemove) wigRemove.addEventListener("click", () => {
+    cs.evalScript("removeWiggle()", (res) => showResult(res));
+  });
+
   // ── Settings persistence (localStorage) ────────────────────────────────
   const fields = [
     { id: "ease-in-input",  key: "qtp_ease_in"   },
     { id: "ease-out-input", key: "qtp_ease_out"  },
     { id: "both-input",     key: "qtp_ease_both" },
     { id: "mode-select",    key: "qtp_anchor_mode"},
+    { id: "stagger-num",    key: "qtp_stagger_num" },
+    { id: "stagger-step",   key: "qtp_stagger_step" },
+    { id: "wig-freq",       key: "qtp_wig_freq"  },
+    { id: "wig-loop-sec",   key: "qtp_wig_loop_sec" },
+    { id: "wig-pos",        key: "qtp_wig_pos"   },
+    { id: "wig-rot",        key: "qtp_wig_rot"   },
+    { id: "wig-scale",      key: "qtp_wig_scale" },
+    { id: "wig-opac",       key: "qtp_wig_opac"  },
   ];
   const checks = [
     { selector: '[aria-label="Ignore Mask"]', key: "qtp_ignore_mask"  },
     { selector: '#affect-layer',              key: "qtp_affect_layer" },
+    { selector: '#wig-loop',                  key: "qtp_wig_loop"     },
+    { selector: '#wig-pos-on',                key: "qtp_wig_pos_on"   },
+    { selector: '#wig-rot-on',                key: "qtp_wig_rot_on"   },
+    { selector: '#wig-scale-on',              key: "qtp_wig_scale_on" },
+    { selector: '#wig-opac-on',               key: "qtp_wig_opac_on"  },
   ];
   fields.forEach(({ id, key }) => {
     const el = document.getElementById(id);
