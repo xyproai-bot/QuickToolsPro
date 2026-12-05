@@ -48,20 +48,23 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
   grid-template-areas:
     "ease    remap"
     "anchor  wiggle"
-    "stagger project";
+    "stagger loop"
+    "comp    comp"
+    "project project";
 }
 @media (min-width: 560px) {
   .qtp-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     grid-template-areas:
       "ease    anchor wiggle remap"
-      "stagger anchor wiggle project";
+      "stagger anchor wiggle loop"
+      "comp    comp   project project";
   }
 }
 @media (max-width: 259px) {
   .qtp-grid {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "ease" "anchor" "wiggle" "stagger" "remap" "project";
+    grid-template-areas: "ease" "anchor" "wiggle" "stagger" "remap" "loop" "comp" "project";
   }
 }
 .card-ease    { grid-area: ease; }
@@ -70,6 +73,10 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 .card-stagger { grid-area: stagger; }
 .card-remap   { grid-area: remap; }
 .card-project { grid-area: project; }
+.card-loop    { grid-area: loop; }
+.card-comp    { grid-area: comp; }
+.card-project .tool-row { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+@media (max-width: 259px) { .card-project .tool-row { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 
 
 /* ── Card ──────────────────────────────────────────────── */
@@ -186,6 +193,14 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 .wig-lbl { color: var(--muted); padding-left: 1px; }
 .wig-sep { grid-column: 1 / -1; height: 1px; background: var(--card-border); }
 .wig-props { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 5px 6px; }
+
+/* ── Comp Setter ───────────────────────────────────────── */
+.num.wide { width: 52px; }
+.comp-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 5px 10px; }
+.comp-field { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.comp-foot { display: flex; gap: 6px; align-items: center; }
+.comp-foot .seg { flex: 1; }
+.comp-foot .text-btn { flex: 0 0 auto; min-width: 72px; }
 
 /* ── Pop-up windows, toast, tooltip ────────────────────── */
 .fnr-lbl { width: 48px; flex-shrink: 0; font-size: 11px; color: var(--muted); }
@@ -526,3 +541,4 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 }
 .collect-folder-pick-btn:hover { border-color: var(--mainColor); color: #fff; }
 
+.card-loop .seg span { font-size: 10px; }

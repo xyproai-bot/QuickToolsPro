@@ -147,6 +147,57 @@
         </div>
       </section>
 
+      <!-- Loop Keys -->
+      <section class="card card-loop" aria-label="Loop Keys">
+        <h3 class="card-title">Loop Keys</h3>
+        <div class="seg" role="radiogroup" aria-label="Loop direction">
+          <label><input type="radio" name="loop-dir" value="out" checked /><span>OUT</span></label>
+          <label><input type="radio" name="loop-dir" value="in" /><span>IN</span></label>
+        </div>
+        <div class="seg" role="radiogroup" aria-label="Loop type">
+          <label><input type="radio" name="loop-type" value="cycle" checked /><span>cycle</span></label>
+          <label><input type="radio" name="loop-type" value="pingpong" /><span>ping-pong</span></label>
+          <label><input type="radio" name="loop-type" value="offset" /><span>offset</span></label>
+        </div>
+        <div class="btn-pair">
+          <button class="text-btn primary" id="loop-apply" aria-label="Loop Keys"
+            data-tooltip-info="Loop the selected properties. With only layers selected, every property with 2+ keyframes is looped. Your own expressions are never overwritten.">Loop</button>
+          <button class="text-btn" id="loop-remove" aria-label="Remove Loop"
+            data-tooltip-info="Remove loopIn / loopOut from the selected properties (or layers)">Remove</button>
+        </div>
+      </section>
+
+      <!-- Comp Setter -->
+      <section class="card card-comp" aria-label="Comp Setter">
+        <h3 class="card-title">Comp Setter</h3>
+        <div class="comp-fields">
+          <div class="comp-field">
+            <label class="check"><input type="checkbox" id="cs-w-on" /><span class="check-box"></span><span>Width</span></label>
+            <input type="number" id="cs-w" class="num wide" value="1920" min="4" aria-label="Width (px)" />
+          </div>
+          <div class="comp-field">
+            <label class="check"><input type="checkbox" id="cs-h-on" /><span class="check-box"></span><span>Height</span></label>
+            <input type="number" id="cs-h" class="num wide" value="1080" min="4" aria-label="Height (px)" />
+          </div>
+          <div class="comp-field">
+            <label class="check"><input type="checkbox" id="cs-fps-on" /><span class="check-box"></span><span>FPS</span></label>
+            <input type="number" id="cs-fps" class="num wide" value="30" min="1" step="0.01" aria-label="Frame rate" />
+          </div>
+          <div class="comp-field">
+            <label class="check"><input type="checkbox" id="cs-dur-on" /><span class="check-box"></span><span>Duration</span></label>
+            <input type="number" id="cs-dur" class="num wide" value="300" min="0" step="any" aria-label="Duration" />
+          </div>
+        </div>
+        <div class="comp-foot">
+          <div class="seg" role="radiogroup" aria-label="Duration unit">
+            <label><input type="radio" name="cs-unit" value="frames" checked /><span>frames</span></label>
+            <label><input type="radio" name="cs-unit" value="seconds" /><span>seconds</span></label>
+          </div>
+          <button class="text-btn primary" id="cs-apply" aria-label="Set Comp"
+            data-tooltip-info="Change only the ticked settings on the comps selected in the Project panel (or the open comp). Layers are not moved.">Apply</button>
+        </div>
+      </section>
+
       <!-- Project -->
       <section class="card card-project" aria-label="Project">
         <h3 class="card-title">Project</h3>

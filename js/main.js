@@ -635,6 +635,29 @@ window.addEventListener("DOMContentLoaded", () => {
     cs.evalScript("removeWiggle()", (res) => showResult(res));
   });
 
+  // ── Loop Keys ────────────────────────────────────────────────────────────
+  document.getElementById("loop-apply")?.addEventListener("click", () => {
+    const dir  = getRadioValue("loop-dir") || "out";
+    const type = getRadioValue("loop-type") || "cycle";
+    cs.evalScript(`loopKeys("${dir}", "${type}")`, (res) => showResult(res));
+  });
+  document.getElementById("loop-remove")?.addEventListener("click", () => {
+    cs.evalScript("removeLoopKeys()", (res) => showResult(res));
+  });
+
+  // ── Comp Setter ──────────────────────────────────────────────────────────
+  document.getElementById("cs-apply")?.addEventListener("click", () => {
+    const pick = (key) => {
+      if (!document.getElementById(`cs-${key}-on`)?.checked) return -1;
+      const v = parseFloat(document.getElementById(`cs-${key}`)?.value);
+      return isNaN(v) ? NaN : v;
+    };
+    const vals = [pick("w"), pick("h"), pick("fps"), pick("dur")];
+    if (vals.some((v) => isNaN(v))) { showToast("Fill in a number for every ticked setting", "err", 4000); return; }
+    const unit = getRadioValue("cs-unit") || "frames";
+    cs.evalScript(`setCompSettings(${vals.join(", ")}, "${unit}")`, (res) => showResult(res));
+  });
+
   // ── Settings persistence (localStorage) ────────────────────────────────
   const fields = [
     { id: "ease-in-input",  key: "qtp_ease_in"   },
@@ -648,6 +671,10 @@ window.addEventListener("DOMContentLoaded", () => {
     { id: "wig-rot",        key: "qtp_wig_rot"   },
     { id: "wig-scale",      key: "qtp_wig_scale" },
     { id: "wig-opac",       key: "qtp_wig_opac"  },
+    { id: "cs-w",           key: "qtp_cs_w"      },
+    { id: "cs-h",           key: "qtp_cs_h"      },
+    { id: "cs-fps",         key: "qtp_cs_fps"    },
+    { id: "cs-dur",         key: "qtp_cs_dur"    },
   ];
   const checks = [
     { selector: '#affect-layer',              key: "qtp_affect_layer" },
@@ -656,6 +683,10 @@ window.addEventListener("DOMContentLoaded", () => {
     { selector: '#wig-rot-on',                key: "qtp_wig_rot_on"   },
     { selector: '#wig-scale-on',              key: "qtp_wig_scale_on" },
     { selector: '#wig-opac-on',               key: "qtp_wig_opac_on"  },
+    { selector: '#cs-w-on',                   key: "qtp_cs_w_on"      },
+    { selector: '#cs-h-on',                   key: "qtp_cs_h_on"      },
+    { selector: '#cs-fps-on',                 key: "qtp_cs_fps_on"    },
+    { selector: '#cs-dur-on',                 key: "qtp_cs_dur_on"    },
   ];
   fields.forEach(({ id, key }) => {
     const el = document.getElementById(id);
@@ -675,6 +706,19 @@ window.addEventListener("DOMContentLoaded", () => {
     const v = localStorage.getItem(key);
     if (v !== null) el.checked = v === "true";
     el.addEventListener("change", () => localStorage.setItem(key, el.checked));
+  });
+
+  ["remap-loop", "remap-type", "loop-dir", "loop-type", "cs-unit"].forEach((name) => {
+    const key = "qtp_radio_" + name;
+    let v = null;
+    try { v = localStorage.getItem(key); } catch (e) {}
+    if (v) {
+      const el = document.querySelector(`input[name="${name}"][value="${v}"]`);
+      if (el) el.checked = true;
+    }
+    document.querySelectorAll(`input[name="${name}"]`).forEach((el) => {
+      el.addEventListener("change", () => { try { localStorage.setItem(key, el.value); } catch (e) {} });
+    });
   });
 
 }); // end DOMContentLoaded

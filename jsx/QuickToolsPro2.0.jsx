@@ -9006,6 +9006,134 @@ function removeWiggle() {
 
 
 // ============================================================
+// Loop Keys
+// loopKeys(dir, type): dir "out" | "in", type "cycle" | "pingpong" | "offset"
+//   Targets the selected properties that have 2+ keyframes. If no property
+//   is selected, every keyframed property on the selected layers is used.
+//   A property that already has a non-loop expression is skipped.
+// removeLoopKeys(): clears loopIn/loopOut expressions on the same targets.
+// Both return a short message for the panel toast.
+// ============================================================
+var QTP_LOOP_RE = /^\s*loop(In|Out)\s*\([^)]*\)\s*;?\s*$/;
+
+function _qtpCollectKeyed(group, out) {
+    for (var i = 1; i <= group.numProperties; i++) {
+        var p = group.property(i);
+        if (!p) continue;
+        if (p.propertyType === PropertyType.PROPERTY) {
+            try {
+                if (p.numKeys >= 2 && p.canSetExpression) out.push(p);
+            } catch (e) {}
+        } else {
+            _qtpCollectKeyed(p, out);
+        }
+    }
+}
+
+function _qtpLoopTargets(comp) {
+    var out = [];
+    var sel = comp.selectedProperties;
+    for (var i = 0; i < sel.length; i++) {
+        var p = sel[i];
+        try {
+            if (p.propertyType === PropertyType.PROPERTY && p.numKeys >= 2 && p.canSetExpression) out.push(p);
+        } catch (e) {}
+    }
+    if (out.length > 0) return out;
+    var layers = comp.selectedLayers;
+    for (var l = 0; l < layers.length; l++) _qtpCollectKeyed(layers[l], out);
+    return out;
+}
+
+function loopKeys(dir, type) {
+    var comp = app.project.activeItem;
+    if (!(comp instanceof CompItem)) return "ERR:Open a composition first.";
+    if (type !== "cycle" && type !== "pingpong" && type !== "offset") type = "cycle";
+    var fn = (dir === "in") ? "loopIn" : "loopOut";
+    var targets = _qtpLoopTargets(comp);
+    if (targets.length === 0) return "ERR:Select layers or properties that have 2 or more keyframes.";
+
+    var done = 0, skipped = 0;
+    app.beginUndoGroup("QTP Loop Keys");
+    try {
+        for (var i = 0; i < targets.length; i++) {
+            var p = targets[i];
+            var cur = p.expression || "";
+            if (cur !== "" && !QTP_LOOP_RE.test(cur)) { skipped++; continue; }
+            p.expression = fn + "(\"" + type + "\")";
+            p.expressionEnabled = true;
+            done++;
+        }
+    } finally {
+        app.endUndoGroup();
+    }
+    var msg = "Looped " + done + " property(s)";
+    if (skipped > 0) return "WARN:" + msg + ", skipped " + skipped + " that already had an expression";
+    return msg;
+}
+
+function removeLoopKeys() {
+    var comp = app.project.activeItem;
+    if (!(comp instanceof CompItem)) return "ERR:Open a composition first.";
+    var targets = _qtpLoopTargets(comp);
+    var n = 0;
+    app.beginUndoGroup("QTP Remove Loop Keys");
+    try {
+        for (var i = 0; i < targets.length; i++) {
+            var p = targets[i];
+            if (p.expression && QTP_LOOP_RE.test(p.expression)) { p.expression = ""; n++; }
+        }
+    } finally {
+        app.endUndoGroup();
+    }
+    return "Loop removed from " + n + " property(s)";
+}
+
+// ============================================================
+// Comp Setter
+// setCompSettings(width, height, fps, duration, unit)
+//   Any value < 0 means "leave as is". unit: "frames" | "seconds".
+//   Applies to the comps selected in the Project panel; if none are
+//   selected, to the active comp. Layers are not moved or resized.
+// ============================================================
+function setCompSettings(width, height, fps, duration, unit) {
+    var comps = [];
+    var sel = app.project.selection;
+    for (var i = 0; i < sel.length; i++) if (sel[i] instanceof CompItem) comps.push(sel[i]);
+    if (comps.length === 0 && app.project.activeItem instanceof CompItem) comps.push(app.project.activeItem);
+    if (comps.length === 0) return "ERR:Select comps in the Project panel, or open a comp.";
+
+    if (width >= 0 && (width < 4 || width > 30000)) return "ERR:Width must be 4 to 30000.";
+    if (height >= 0 && (height < 4 || height > 30000)) return "ERR:Height must be 4 to 30000.";
+    if (fps >= 0 && (fps < 1 || fps > 999)) return "ERR:Frame rate must be 1 to 999.";
+    if (duration >= 0 && duration <= 0) return "ERR:Duration must be more than 0.";
+    if (width < 0 && height < 0 && fps < 0 && duration < 0) return "ERR:Tick at least one setting.";
+
+    var errors = 0;
+    app.beginUndoGroup("QTP Comp Setter");
+    try {
+        for (var c = 0; c < comps.length; c++) {
+            var comp = comps[c];
+            try {
+                if (width >= 0)  comp.width  = Math.round(width);
+                if (height >= 0) comp.height = Math.round(height);
+                if (fps >= 0)    comp.frameRate = fps;
+                if (duration >= 0) {
+                    var secs = (unit === "seconds") ? duration : duration / comp.frameRate;
+                    comp.duration = secs;
+                }
+            } catch (e) { errors++; }
+        }
+    } finally {
+        app.endUndoGroup();
+    }
+    var msg = "Updated " + (comps.length - errors) + " comp(s)";
+    if (errors > 0) return "WARN:" + msg + ", " + errors + " failed";
+    return msg;
+}
+
+
+// ============================================================
 // Reduce Project
 // Reduces the project to only items needed by selected comps.
 // If no comp selected, uses the active comp.
