@@ -9140,7 +9140,7 @@ function setCompSettings(width, height, fps, duration, unit) {
 // the user picks a folder. Returns a message for the panel toast.
 // ============================================================
 function _qtpSafeName(s) {
-    return String(s).replace(/[\\/:\*\?"<>\|]/g, "_").replace(/^\s+|\s+$/g, "");
+    return String(s).replace(new RegExp('[\\\\/:*?"<>|]', "g"), "_").replace(/^\s+|\s+$/g, "");
 }
 
 function saveFramePng() {
@@ -9170,7 +9170,7 @@ function saveFramePng() {
     } catch (e) {
         return "ERR:Could not save PNG: " + e.toString();
     }
-    return "Saved " + file.name + " in " + folder.name;
+    return "Saved " + decodeURI(file.name) + " in " + decodeURI(folder.name);
 }
 
 // ============================================================
