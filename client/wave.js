@@ -157,10 +157,17 @@ document.addEventListener('DOMContentLoaded', () => {
       draw();
     });
   }
+  // Ask AE for the comp and playhead only when the card is being used (see
+  // the listeners below), never on a timer: every question runs a script in
+  // AE, and asking several times a second kept AE busy (spinning cursor)
+  // after every action.
+  let pending = false, lastPoll = 0;
   function poll() {
     const cs = getCS();
-    if (!cs || busy || !isOpen()) return;
+    if (!cs || busy || pending || !isOpen()) return;
+    pending = true; lastPoll = performance.now();
     cs.evalScript('qtpWaveState()', (res) => {
+      pending = false;
       if (!res || res === 'none' || /error/i.test(res)) {
         if (compId !== null) { compId = null; data = null; setMsg('Open a comp'); draw(); }
         return;
@@ -174,10 +181,9 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
   }
-  setInterval(poll, 200);
   reloadBtn && reloadBtn.addEventListener('click', (e) => { e.stopPropagation(); compId = null; poll(); });
   window.addEventListener('resize', () => { peaksKey = ''; draw(); });
-  new MutationObserver(() => { if (isOpen()) { peaksKey = ''; setTimeout(draw, 0); } }).observe(card, { attributes: true, attributeFilter: ['class'] });
+  new MutationObserver(() => { if (isOpen()) { peaksKey = ''; setTimeout(() => { draw(); poll(); }, 0); } }).observe(card, { attributes: true, attributeFilter: ['class'] });
 
   // ---- scrub / zoom / pan -------------------------------------------
   const xToTime = (clientX) => {
@@ -232,6 +238,13 @@ document.addEventListener('DOMContentLoaded', () => {
     draw();
   }, { passive: false });
 
+  // Catch up with AE when the pointer comes onto the card or the panel gets
+  // focus, and at most twice a second while the pointer moves over the card.
+  card.addEventListener('mouseenter', () => { if (!mode) poll(); });
+  card.addEventListener('mousemove', () => { if (!mode && performance.now() - lastPoll > 500) poll(); });
+  window.addEventListener('focus', () => { if (!mode) poll(); });
+
   setMsg('Open a comp');
   draw();
+  setTimeout(poll, 500);
 });

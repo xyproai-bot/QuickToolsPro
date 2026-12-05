@@ -6,7 +6,7 @@
   - 留下的工具：Ease 拉桿、錨點九宮格＋Set Null、Wiggle、Stagger＋Align Time、Time Remap、Loop Keys、Comp Setter（勾選才改寬、高、FPS、長度）、Audio、Snap、Waveform、專案工具（Relink／Sort／Collect／Reduce／Stats／Find & Replace／Trim Comp／Precompose Each＋一顆寬的 PURGE）、顯示工具名稱（預設開）。
   - **Audio 卡（仿 Universal Audio）：** Push＝在放音樂的 comp 選好聲音圖層，推進每個會播到它的巢狀 comp；Refresh 重推（推的紀錄存在專案的「QTP Audio Guides」資料夾註解）；Delete 全刪。Add Here＝在預合成裡把上層的聲音拉進來；Remove 刪掉。每個 comp 最上面放一個上鎖、黃色的 guide layer（不會算圖），裡面是「[Audio] 名稱」guide comp，含聲音和畫面上的波形條（Audio Waveform 效果，播放頭在中間）。齒輪可設波形條開關、上／下、高度%、透明度%、顯示秒數。同一個 comp 用在多處時標橘色，以選取的那個為準。拉長、倒轉、時間重映射都會對好。
   - **Snap 卡：** 一鍵存當下畫面 PNG，不跳視窗。檔名預設 comp 名＋影格，同名自動加 _2；存到專案旁的 Snapshots（沒存檔就存桌面 QTP Snapshots）或自選資料夾；可勾匯入專案、加進 comp；有開資料夾按鈕。Alpha 勾選（預設）＝保留透明；取消＝存成不透明 PNG，和 AE 畫面一樣（透明處是 comp 背景色）。AE 的 saveFrameToPng 存出的顏色已經混了 comp 背景色，連半透明處也是，柔邊會帶一圈背景色；所以存完後面板用 client/pngflat.js 改寫（同樣色深）：勾 Alpha 時把背景色扣掉，變成乾淨的 straight alpha；不勾時直接拿掉 alpha。看起來已經是 straight alpha 的檔不扣，拿掉 alpha 時才混背景色。
-  - **Waveform 卡（client/wave.js）：** 顯示開著的 comp 和它上層所有 comp 的聲音，照時間對好畫在面板上。左鍵拖曳＝聽聲音並移動 AE 播放頭；Alt＋滾輪縮放；中鍵拖曳平移；換 comp 自動重讀，旁邊按鈕可手動重讀。聲音檔用 Node fs 讀、WebAudio 解碼，AIFF 等瀏覽器不支援的格式會顯示讀不到。
+  - **Waveform 卡（client/wave.js）：** 顯示開著的 comp 和它上層所有 comp 的聲音，照時間對好畫在面板上。左鍵拖曳＝聽聲音並移動 AE 播放頭；Alt＋滾輪縮放；中鍵拖曳平移；滑鼠移到卡片上時才去問 AE 現在的 comp 和播放頭（換了 comp 會重讀），旁邊按鈕可手動重讀。12/05 改：原本每 0.2 秒問一次 AE，使用者發現 AE 每做一個動作都在轉圈圈；現在閒置時完全不問（瀏覽器假 AE 測：閒置 5 秒原本 25 次、現在 0 次）。聲音檔用 Node fs 讀、WebAudio 解碼，AIFF 等瀏覽器不支援的格式會顯示讀不到。
   - 按鈕和切換鈕都改成同一套 24×24 白線＋紅色重點的 SVG 圖示（icons/img/btn_*.svg、seg_*.svg）。
   - 版面：窄面板 2 欄、480px 以上 3 欄、760px 以上 4 欄、260px 以下 1 欄；Waveform 永遠佔最下面一整排。點卡片標題可以摺起來，會記住（localStorage `qtp_folded`）。
   - 主題色只留紅色。錨點固定用 Selection、不忽略遮罩。刪掉的工具只拿掉按鈕，JSX 函式還在，之後再清。
