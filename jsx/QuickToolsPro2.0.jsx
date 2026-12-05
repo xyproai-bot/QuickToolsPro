@@ -9158,7 +9158,9 @@ function snapFolderPath(dest, custom) {
     return f ? f.fsName : "ERR:Could not open that folder.";
 }
 
-function saveFramePng(name, dest, custom, doImport, addComp) {
+// alpha 0: the panel fills the transparent parts with the comp background
+// colour after the file is written, then calls qtpSnapImport if needed.
+function saveFramePng(name, dest, custom, doImport, addComp, alpha) {
     var comp = app.project.activeItem;
     if (!(comp instanceof CompItem)) return "ERR:Open a composition first.";
     if (typeof comp.saveFrameToPng !== "function") return "ERR:This version of After Effects cannot save PNG frames.";
@@ -9180,30 +9182,42 @@ function saveFramePng(name, dest, custom, doImport, addComp) {
     } catch (e) {
         return "ERR:Could not save PNG: " + e.toString();
     }
-    var shown = decodeURI(file.name);
-    if (doImport) {
-        var last = -1;
-        for (var w = 0; w < 100; w++) {
-            if (file.exists && file.length > 0 && file.length === last) break;
-            last = file.exists ? file.length : -1;
-            $.sleep(100);
-        }
-        if (!file.exists) return "WARN:Saved " + shown + ", but it wasn't ready to import yet";
-        try {
-            var item = app.project.importFile(new ImportOptions(file));
-            var pf = null;
-            for (var i = 1; i <= app.project.numItems; i++) {
-                var it = app.project.item(i);
-                if (it instanceof FolderItem && it.name === "QTP Snapshots") { pf = it; break; }
-            }
-            if (!pf) pf = app.project.items.addFolder("QTP Snapshots");
-            item.parentFolder = pf;
-            if (addComp) comp.layers.add(item);
-        } catch (e2) {
-            return "WARN:Saved " + shown + ", but importing failed: " + e2.toString();
-        }
+    if (alpha === 0 || alpha === false) {
+        var bg = comp.bgColor;
+        // the panel fills the transparent parts, then imports if asked
+        return "FLAT:" + bg[0] + "," + bg[1] + "," + bg[2] + "|" + file.fsName;
     }
-    return "Saved " + shown + " to " + folder.fsName;
+    if (doImport) return qtpSnapImport(file.fsName, addComp);
+    return "Saved " + decodeURI(file.name) + " to " + folder.fsName;
+}
+
+// Imports a saved PNG into the project folder "QTP Snapshots" and, if asked,
+// adds it to the open comp. Waits for the file to finish writing.
+function qtpSnapImport(path, addComp) {
+    var comp = app.project.activeItem;
+    var file = new File(path);
+    var shown = decodeURI(file.name), where = decodeURI(file.parent.fsName);
+    var last = -1;
+    for (var w = 0; w < 100; w++) {
+        if (file.exists && file.length > 0 && file.length === last) break;
+        last = file.exists ? file.length : -1;
+        $.sleep(100);
+    }
+    if (!file.exists) return "WARN:Saved " + shown + ", but it wasn't ready to import yet";
+    try {
+        var item = app.project.importFile(new ImportOptions(file));
+        var pf = null;
+        for (var i = 1; i <= app.project.numItems; i++) {
+            var it = app.project.item(i);
+            if (it instanceof FolderItem && it.name === "QTP Snapshots") { pf = it; break; }
+        }
+        if (!pf) pf = app.project.items.addFolder("QTP Snapshots");
+        item.parentFolder = pf;
+        if (addComp && (comp instanceof CompItem)) comp.layers.add(item);
+    } catch (e2) {
+        return "WARN:Saved " + shown + ", but importing failed: " + e2.toString();
+    }
+    return "Saved " + shown + " to " + where;
 }
 
 

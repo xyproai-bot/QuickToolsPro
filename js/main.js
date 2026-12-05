@@ -732,7 +732,26 @@ window.addEventListener("DOMContentLoaded", () => {
     const name = document.getElementById("snap-name")?.value.trim() || "";
     const imp = document.getElementById("snap-import")?.checked ? 1 : 0;
     const add = document.getElementById("snap-add")?.checked ? 1 : 0;
-    cs.evalScript(`saveFramePng("${jsxStr(name)}", "${a.dest}", "${jsxStr(a.folder)}", ${imp}, ${imp && add ? 1 : 0})`, (res) => showResult(res));
+    const alpha = document.getElementById("snap-alpha")?.checked === false ? 0 : 1;
+    cs.evalScript(`saveFramePng("${jsxStr(name)}", "${a.dest}", "${jsxStr(a.folder)}", ${imp}, ${imp && add ? 1 : 0}, ${alpha})`, (res) => {
+      if (!res || res.indexOf("FLAT:") !== 0) { showResult(res); return; }
+      // No alpha: fill the transparent parts with the comp background colour.
+      const cut = res.indexOf("|");
+      const bg = res.slice(5, cut).split(",").map(Number);
+      const file = res.slice(cut + 1);
+      const parts = file.split(/[\\/]/), shown = parts.pop();
+      const folder = parts.join(file.indexOf("\\") >= 0 ? "\\" : "/");
+      const finish = () => {
+        if (imp) cs.evalScript(`qtpSnapImport("${jsxStr(file)}", ${add})`, (r) => showResult(r));
+        else showResult(`Saved ${shown} to ${folder}`);
+      };
+      try {
+        window.qtpPngFlat.flattenFile(file, bg, cep_node['require']('fs'), cep_node['require']('zlib'), (err) => {
+          if (err) { showResult(`WARN:Saved ${shown}, but the alpha could not be removed (${err})`); return; }
+          finish();
+        });
+      } catch (e) { showResult(`WARN:Saved ${shown}, but the alpha could not be removed (${e})`); }
+    });
   });
 
   // ── Settings persistence (localStorage) ────────────────────────────────
@@ -770,6 +789,7 @@ window.addEventListener("DOMContentLoaded", () => {
     { selector: '#cs-dur-on',                 key: "qtp_cs_dur_on"    },
     { selector: '#snap-import',               key: "qtp_snap_import" },
     { selector: '#snap-add',                  key: "qtp_snap_add"    },
+    { selector: '#snap-alpha',                key: "qtp_snap_alpha"  },
     { selector: '#aud-wave',                  key: "qtp_aud_wave"    },
   ];
   fields.forEach(({ id, key }) => {
