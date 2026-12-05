@@ -7,10 +7,11 @@
   - 版面：卡片兩兩配對讓每排對齊。窄面板 2 欄（Ease＋Time Remap／Anchor＋Wiggle／Stagger＋Loop Keys，Comp Setter 和 Project 各佔一整排），寬面板（560px 以上）4 欄，很窄（260px 以下）1 欄。
   - 主題色只留紅色。錨點的 Mode 下拉選單和 Ignore Mask 都拿掉了，固定用 Selection、不忽略遮罩。
   - 刪掉的工具只拿掉面板上的按鈕，JSX 裡的函式還在，之後再清。
-  - **還沒在 AE 實測。** ROG 的舊版 v1.0.11 裝在 Program Files（要系統管理員權限才能改），沒動它，備份在 `%LOCALAPPDATA%\QuickToolsPro_backup_v1.0.11_20261205`。新版另外裝成測試面板 `%APPDATA%\Adobe\CEP\extensions\com.xcmotion.quicktoolpro.dev`（AE 選單叫「Quick Tool Pro 2.0 (dev)」，manifest 只在那份改了 ID）。改程式後要再複製一次過去。PlayerDebugMode 已經開好。
-- **下一步：** 使用者重開 AE 後打開 dev 面板，開一個新的空專案測 Wiggle（套用、再按一次、移除）、Loop Keys、Comp Setter 和其他按鈕。測過再談發版。
+  - **AE 實測（12/05，ROG，AE 2025）：** 使用者自己按過說可以用。另外用腳本在空專案跑過：Wiggle（套用、再按不會疊、改數值、保留別人的運算式、分開的 X/Y/Z、3D、循環頭尾一樣、移除）、Loop Keys（只選圖層、只選屬性、保留別人的運算式、移除）、Comp Setter（寬高 FPS 長度、秒數、擋錯誤值、沒選就改開著的 comp）、Stagger（沒選 key 移圖層、選 key 只移 key）全部通過。
+  - ROG 安裝：舊版 v1.0.11 在 Program Files 沒動（要系統管理員權限），備份在 `%LOCALAPPDATA%\QuickToolsPro_backup_v1.0.11_20261205`。新版裝成測試面板 `%APPDATA%\Adobe\CEP\extensions\com.xcmotion.quicktoolpro.dev`（選單「Quick Tool Pro 2.0 (dev)」，只有那份的 manifest 改了 ID）。改程式後要再複製一次過去。
+- **下一步：** 等使用者決定要不要再加工具，然後更新 README 的功能清單、改版本號，再問要不要合併 main 和發版。
 - **發版：** Windows 用 Inno Setup 做 `QuickToolsPro-Setup.exe`，Mac 打包成 `QuickToolsPro-Mac.tar.gz`，兩個都上傳到 GitHub Release。安裝檔不要 commit 進 repo。
-- **已知小問題：** `jsx/jsx/` 是一份沒在用的舊重複檔，還沒刪。
+- **已知小問題：** `jsx/jsx/` 是一份沒在用的舊重複檔，還沒刪。`js/main.js` 開頭用 `$.evalFile` 再載一次 JSX，但這檔有中文字，這樣讀會出錯（面板靠 manifest 的 ScriptPath 載入，所以不影響使用），之後可以拿掉那行。README 的功能清單還是舊的。
 - **以後：** 要收費上架的話，還缺授權機制和販售平台，等使用者決定。
 
 （285K 建立，refs xyproai-bot/ops#4；12/05 ROG 更新）
