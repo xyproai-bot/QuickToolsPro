@@ -9394,14 +9394,23 @@ function _qtpRemoveAudioRefs(comp) {
 function _qtpMakeStep(layer, child) {
     var st = { layer: layer, affine: true, a: layer.startTime, b: layer.stretch / 100 };
     if (layer.timeRemapEnabled) {
+        // Sample the remap 4x per parent frame. To go from a child time back
+        // to a parent time, find the first pair of samples around it and
+        // interpolate between them.
         st.affine = false;
         var R = layer.property("ADBE Time Remapping");
         var pfr = layer.containingComp.frameRate, cfr = child.frameRate;
-        var dt = 1 / (pfr * 4), tab = {};
-        for (var t = layer.inPoint; t < layer.outPoint; t += dt) {
-            var k = Math.round(R.valueAtTime(t, false) * cfr);
-            if (tab[k] === undefined) tab[k] = t;
+        var span = layer.outPoint - layer.inPoint, dt = 1 / (pfr * 4);
+        if (span / dt > 60000) dt = span / 60000;
+        var pt = [], cv = [], tab = {};
+        for (var t = layer.inPoint; t <= layer.outPoint + 1e-9; t += dt) {
+            var v = R.valueAtTime(t, false), k = Math.round(v * cfr);
+            if (tab[k] === undefined) tab[k] = pt.length;
+            pt.push(t);
+            cv.push(v);
         }
+        st.pt = pt;
+        st.cv = cv;
         st.tab = tab;
         st.cfr = cfr;
     }
@@ -9410,13 +9419,22 @@ function _qtpMakeStep(layer, child) {
 
 function _qtpStepMap(st, t) {
     if (st.affine) return st.a + st.b * t;
-    var k = Math.round(t * st.cfr);
-    if (st.tab[k] !== undefined) return st.tab[k];
-    for (var d = 1; d <= 3; d++) {
-        if (st.tab[k - d] !== undefined) return st.tab[k - d] + d / st.cfr;
-        if (st.tab[k + d] !== undefined) return st.tab[k + d] - d / st.cfr;
+    var k = Math.round(t * st.cfr), base;
+    for (var d = 0; d <= 3 && base === undefined; d++) {
+        if (st.tab[k - d] !== undefined) base = st.tab[k - d];
+        else if (st.tab[k + d] !== undefined) base = st.tab[k + d];
     }
-    return null;
+    if (base === undefined) return null;
+    var pt = st.pt, cv = st.cv, n = pt.length;
+    var j0 = Math.max(0, base - 2), j1 = Math.min(n - 2, base + 4000);
+    for (var j = j0; j <= j1; j++) {
+        var a = cv[j] - t, b = cv[j + 1] - t;
+        if (a === 0) return pt[j];
+        if ((a < 0 && b >= 0) || (a > 0 && b <= 0)) {
+            return pt[j] + (pt[j + 1] - pt[j]) * (a / (a - b));
+        }
+    }
+    return pt[base];
 }
 
 function _qtpMapThrough(steps, t) {
@@ -9514,6 +9532,63 @@ function _qtpLevels(layer) {
 
 // Put a copy of audio layer A into guide comp G so that at G time t it
 // plays what A plays at time _qtpMapThrough(steps, t) of its own comp.
+// Keep only the points needed so a straight line between kept points stays
+// within tol of every sample (one pass, "swing door"). ys may be numbers or
+// arrays. A jump bigger than gap in xs starts a new run. If that still gives
+// more than maxKeys points, tol is doubled and it tries again.
+function _qtpFewKeys(xs, ys, tol, gap, maxKeys) {
+    var isArr = (ys[0] instanceof Array), dim = isArr ? ys[0].length : 1;
+    function comp(v, k) { return isArr ? v[k] : v; }
+    for (var pass = 0; pass < 8; pass++) {
+        var ox = [], oy = [], ax = 0, ay = [], lo = [], hi = [];
+        var start = function (x, yv) {
+            ax = x; ay = []; lo = []; hi = [];
+            for (var k = 0; k < dim; k++) { ay.push(comp(yv, k)); lo.push(-1e12); hi.push(1e12); }
+            ox.push(x); oy.push(isArr ? ay.slice(0) : ay[0]);
+        };
+        var close = function (x) {
+            var v = [];
+            for (var k = 0; k < dim; k++) v.push(ay[k] + (lo[k] + hi[k]) / 2 * (x - ax));
+            ox.push(x); oy.push(isArr ? v : v[0]);
+            return v;
+        };
+        start(xs[0], ys[0]);
+        for (var i = 1; i < xs.length; i++) {
+            var x = xs[i];
+            if (x - xs[i - 1] > gap) {
+                if (xs[i - 1] !== ax) close(xs[i - 1]);
+                start(x, ys[i]);
+                continue;
+            }
+            var dx = x - ax, l2 = [], h2 = [], ok = true;
+            for (var k = 0; k < dim; k++) {
+                var y = comp(ys[i], k);
+                l2.push(Math.max(lo[k], (y - tol - ay[k]) / dx));
+                h2.push(Math.min(hi[k], (y + tol - ay[k]) / dx));
+                if (l2[k] > h2[k]) ok = false;
+            }
+            if (ok) { lo = l2; hi = h2; continue; }
+            var px = xs[i - 1], pv = close(px);
+            ax = px; ay = pv; dx = x - ax; lo = []; hi = [];
+            for (var k2 = 0; k2 < dim; k2++) {
+                var y2 = comp(ys[i], k2);
+                lo.push((y2 - tol - ay[k2]) / dx);
+                hi.push((y2 + tol - ay[k2]) / dx);
+            }
+        }
+        if (xs[xs.length - 1] !== ax) close(xs[xs.length - 1]);
+        if (ox.length <= maxKeys || pass === 7) return { x: ox, y: oy };
+        tol *= 2;
+    }
+}
+
+// setValuesAtTimes in small batches (large batches crash After Effects).
+function _qtpSetKeys(prop, xs, ys) {
+    for (var i = 0; i < xs.length; i += 50) {
+        prop.setValuesAtTimes(xs.slice(i, i + 50), ys.slice(i, i + 50));
+    }
+}
+
 function _qtpAddRef(G, A, steps, suffix) {
     var nl = null;
     try {
@@ -9537,7 +9612,10 @@ function _qtpAddRef(G, A, steps, suffix) {
                 }
             }
         } else {
-            // Not a straight line: sample every frame into time remap keys.
+            // Not a straight line: sample every frame, then keep only the keys
+            // needed to stay within half a frame. Thousands of time remap keys
+            // in one go crash After Effects (stack overflow), so keys go in
+            // small batches and there are never more than a few hundred.
             var fps = G.frameRate, n = Math.ceil(G.duration * fps);
             var R = A.timeRemapEnabled ? A.property("ADBE Time Remapping") : null;
             var kA = A.stretch / 100;
@@ -9550,6 +9628,7 @@ function _qtpAddRef(G, A, steps, suffix) {
                 if (lvSrc && lvSrc.numKeys > 0) { lvT.push(tc); lvV.push(lvSrc.valueAtTime(tp, false)); }
             }
             if (times.length < 2) { nl.remove(); return null; }
+            var tk = _qtpFewKeys(times, vals, 0.5 / fps, 1.5 / fps, 400);
             nl.startTime = 0;
             nl.timeRemapEnabled = true;
             nl.outPoint = times[times.length - 1] + 1 / fps;
@@ -9557,16 +9636,20 @@ function _qtpAddRef(G, A, steps, suffix) {
             var TR = nl.property("ADBE Time Remapping");
             var autoT = [];
             for (var ak = 1; ak <= TR.numKeys; ak++) autoT.push(TR.keyTime(ak));
-            TR.setValuesAtTimes(times, vals);
-            // drop the two keys AE made when time remap was switched on
+            _qtpSetKeys(TR, tk.x, tk.y);
+            // drop the keys AE made when time remap was switched on, unless one of ours sits there
+            var ours = {};
+            for (var q = 0; q < tk.x.length; q++) ours[Math.round(tk.x[q] * 1000)] = true;
             for (var at = 0; at < autoT.length; at++) {
-                var fi = Math.round(autoT[at] * fps);
-                if (Math.abs(autoT[at] - fi / fps) < 1e-4 && fi >= Math.round(times[0] * fps) && fi <= Math.round(times[times.length - 1] * fps)) continue;
+                if (ours[Math.round(autoT[at] * 1000)]) continue;
                 var ki = TR.nearestKeyIndex(autoT[at]);
                 if (ki >= 1 && Math.abs(TR.keyTime(ki) - autoT[at]) < 1e-4) TR.removeKey(ki);
             }
+            for (var li = 1; li <= TR.numKeys; li++) {
+                try { TR.setInterpolationTypeAtKey(li, KeyframeInterpolationType.LINEAR, KeyframeInterpolationType.LINEAR); } catch (eI) {}
+            }
             if (lvSrc && lvDst) {
-                if (lvT.length > 0) lvDst.setValuesAtTimes(lvT, lvV);
+                if (lvT.length > 0) { var lk = _qtpFewKeys(lvT, lvV, 0.1, 1.5 / fps, 400); _qtpSetKeys(lvDst, lk.x, lk.y); }
                 else lvDst.setValue(lvSrc.value);
             }
         }
@@ -9719,9 +9802,9 @@ function _qtpPushFrom(P, srcs, opts) {
             if (!(X instanceof AVLayer) || !X.source || !(X.source instanceof CompItem)) continue;
             if (_qtpIsAudioRef(X) || _qtpIsGuideComp(X.source) || X.source.id === P.id) continue;
             var K = X.source;
-            var st = [_qtpMakeStep(X, K)].concat(steps);
             if (!_qtpOverlaps(X, steps, srcs)) continue;
             if (done[K.id]) { done[K.id].multi = true; continue; }
+            var st = [_qtpMakeStep(X, K)].concat(steps);
             done[K.id] = { comp: K, steps: st, multi: false };
             order.push(K.id);
             walk(K, st, depth + 1);
