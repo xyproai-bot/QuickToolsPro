@@ -734,23 +734,25 @@ window.addEventListener("DOMContentLoaded", () => {
     const add = document.getElementById("snap-add")?.checked ? 1 : 0;
     const alpha = document.getElementById("snap-alpha")?.checked === false ? 0 : 1;
     cs.evalScript(`saveFramePng("${jsxStr(name)}", "${a.dest}", "${jsxStr(a.folder)}", ${imp}, ${imp && add ? 1 : 0}, ${alpha})`, (res) => {
-      if (!res || res.indexOf("FLAT:") !== 0) { showResult(res); return; }
-      // No alpha: fill the transparent parts with the comp background colour.
-      const cut = res.indexOf("|");
-      const bg = res.slice(5, cut).split(",").map(Number);
+      if (!res || res.indexOf("PNG:") !== 0) { showResult(res); return; }
+      // "PNG:<keep alpha>|r,g,b|path": take the comp background out of the
+      // colours (alpha on) or drop the alpha (alpha off), then import if asked.
+      const keep = res.charAt(4) === "1";
+      const cut = res.indexOf("|", 6);
+      const bg = res.slice(6, cut).split(",").map(Number);
       const file = res.slice(cut + 1);
       const parts = file.split(/[\\/]/), shown = parts.pop();
       const folder = parts.join(file.indexOf("\\") >= 0 ? "\\" : "/");
-      const finish = () => {
-        if (imp) cs.evalScript(`qtpSnapImport("${jsxStr(file)}", ${add})`, (r) => showResult(r));
-        else showResult(`Saved ${shown} to ${folder}`);
+      const finish = (warn) => {
+        if (imp) cs.evalScript(`qtpSnapImport("${jsxStr(file)}", ${add})`, (r) => showResult(warn && r.indexOf("Saved") === 0 ? warn : r));
+        else showResult(warn || `Saved ${shown} to ${folder}`);
       };
+      const failed = (e) => finish(`WARN:Saved ${shown}, but the PNG could not be cleaned up (${e})`);
       try {
-        window.qtpPngFlat.flattenFile(file, bg, cep_node['require']('fs'), cep_node['require']('zlib'), (err) => {
-          if (err) { showResult(`WARN:Saved ${shown}, but the alpha could not be removed (${err})`); return; }
-          finish();
+        window.qtpPngFlat.fixFile(file, bg, keep, cep_node['require']('fs'), cep_node['require']('zlib'), (err) => {
+          if (err) failed(err); else finish();
         });
-      } catch (e) { showResult(`WARN:Saved ${shown}, but the alpha could not be removed (${e})`); }
+      } catch (e) { failed(e); }
     });
   });
 

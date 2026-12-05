@@ -1,6 +1,11 @@
-// Snap without alpha: lay a PNG with transparency over a solid colour and
-// write it back as an opaque PNG (RGB or grey, same bit depth). Same result
-// as rendering RGB in After Effects.
+// Cleans up the PNG that After Effects saves for Snap.
+// AE writes colours already mixed with the comp background, also where the
+// frame is (semi-)transparent. That gives soft edges a fringe of the
+// background colour once the PNG is used elsewhere.
+//   keepAlpha true:  take the background back out (straight alpha, clean edges).
+//   keepAlpha false: drop the alpha (opaque RGB / grey, same as AE's viewer).
+// Same bit depth as the original. Files that already have straight alpha are
+// left alone (alpha kept) or mixed over the background (alpha dropped).
 (function (root) {
   let crcTable = null;
   function crc32(buf) {
@@ -26,9 +31,9 @@
     return out;
   }
 
-  // Returns { buf } with the new file, { same: true } if there is no alpha,
-  // or throws "incomplete" if the file is still being written.
-  function flattenBuffer(b, bg, zlib) {
+  // Returns { buf } with the new file, { same: true } if nothing needs to
+  // change, or throws "incomplete" if the file is still being written.
+  function fixBuffer(b, bg, zlib, keepAlpha) {
     const SIG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
     if (b.length < 8 || !b.slice(0, 8).equals(SIG)) throw new Error('incomplete');
     let pos = 8, ihdr = null, done = false;
@@ -74,21 +79,18 @@
       }
     }
 
-    // composite over the background
     const max = depth === 16 ? 65535 : 255;
-    const oc = ch - 1, ostride = w * oc * bps;
+    const oc = ch - 1;
     const bgv = ctype === 6
       ? [0, 1, 2].map((i) => Math.round(Math.max(0, Math.min(1, bg[i])) * max))
       : [Math.round(Math.max(0, Math.min(1, (bg[0] + bg[1] + bg[2]) / 3)) * max)];
-    const out = Buffer.alloc(h * (ostride + 1));
     const rd = depth === 16 ? (o) => px.readUInt16BE(o) : (o) => px[o];
-    const wr = depth === 16 ? (v, o) => out.writeUInt16BE(v, o) : (v, o) => { out[o] = v; };
 
-    // After Effects writes colours already mixed with the comp background
-    // (fully transparent pixels hold the background colour). Then dropping the
-    // alpha is enough; only straight-alpha files are mixed here.
+    // Are the colours mixed with the background? Fully transparent pixels then
+    // hold the background colour, and every colour stays within the range the
+    // mix allows.
     const tol = depth === 16 ? 514 : 2;
-    let zeros = 0, zeroBg = 0, outside = 0;
+    let zeros = 0, zeroBg = 0, outside = 0, partial = 0;
     for (let i = 0; i < w * h; i++) {
       const s = i * bpp, a = rd(s + oc * bps);
       if (a === max) continue;
@@ -98,43 +100,67 @@
         for (let k = 0; k < oc; k++) if (Math.abs(rd(s + k * bps) - bgv[k]) > tol) same = false;
         if (same) zeroBg++;
       } else {
+        partial++;
         for (let k = 0; k < oc; k++) {
           const lo = bgv[k] * (max - a) / max, v = rd(s + k * bps);
           if (v < lo - tol || v > lo + a + tol) { outside++; break; }
         }
       }
     }
-    const mixed = zeros ? zeroBg >= zeros * 0.99 : outside === 0;
+    const mixed = (zeros === 0 || zeroBg >= zeros * 0.99) && outside <= partial * 0.001;
 
-    for (let y = 0; y < h; y++) {
-      const row = y * stride, orow = y * (ostride + 1) + 1;
-      for (let x = 0; x < w; x++) {
-        const s = row + x * bpp, alpha = rd(s + oc * bps), inv = max - alpha;
-        for (let k = 0; k < oc; k++) {
-          const c = rd(s + k * bps);
-          wr(mixed ? c : Math.round((c * alpha + bgv[k] * inv) / max), orow + (x * oc + k) * bps);
+    let out, nh = Buffer.from(ihdr);
+    if (keepAlpha) {
+      if (!mixed || (zeros === 0 && partial === 0)) return { same: true };
+      // straight colour = (mixed - background * (1 - alpha)) / alpha
+      out = Buffer.alloc(h * (stride + 1));
+      const wr = depth === 16 ? (v, o) => out.writeUInt16BE(v, o) : (v, o) => { out[o] = v; };
+      for (let y = 0; y < h; y++) {
+        const row = y * stride, orow = y * (stride + 1) + 1;
+        for (let x = 0; x < w; x++) {
+          const s = row + x * bpp, o = orow + x * bpp, a = rd(s + oc * bps);
+          for (let k = 0; k < oc; k++) {
+            let c = rd(s + k * bps);
+            if (a === 0) c = 0;
+            else if (a < max) c = Math.max(0, Math.min(max, Math.round((c * max - bgv[k] * (max - a)) / a)));
+            wr(c, o + k * bps);
+          }
+          wr(a, o + oc * bps);
         }
       }
+    } else {
+      const ostride = w * oc * bps;
+      out = Buffer.alloc(h * (ostride + 1));
+      const wr = depth === 16 ? (v, o) => out.writeUInt16BE(v, o) : (v, o) => { out[o] = v; };
+      for (let y = 0; y < h; y++) {
+        const row = y * stride, orow = y * (ostride + 1) + 1;
+        for (let x = 0; x < w; x++) {
+          const s = row + x * bpp, alpha = rd(s + oc * bps), inv = max - alpha;
+          for (let k = 0; k < oc; k++) {
+            const c = rd(s + k * bps);
+            wr(mixed ? c : Math.round((c * alpha + bgv[k] * inv) / max), orow + (x * oc + k) * bps);
+          }
+        }
+      }
+      nh[9] = ctype === 6 ? 2 : 0;
     }
 
-    const nh = Buffer.from(ihdr);
-    nh[9] = ctype === 6 ? 2 : 0;
     const parts = [SIG, chunk('IHDR', nh)];
     keep.forEach((k) => parts.push(chunk(k.type, k.data)));
     parts.push(chunk('IDAT', zlib.deflateSync(out, { level: 6 })), chunk('IEND', Buffer.alloc(0)));
     return { buf: Buffer.concat(parts) };
   }
 
-  // Flattens the file in place. Tries again while After Effects is still writing it.
-  function flattenFile(path, bg, fs, zlib, cb, tries) {
+  // Fixes the file in place. Tries again while After Effects is still writing it.
+  function fixFile(path, bg, keepAlpha, fs, zlib, cb, tries) {
     tries = tries || 0;
     let r;
     try {
-      r = flattenBuffer(fs.readFileSync(path), bg, zlib);
+      r = fixBuffer(fs.readFileSync(path), bg, zlib, keepAlpha);
     } catch (e) {
       const msg = String(e && e.message || e);
       if ((msg === 'incomplete' || /ENOENT|EBUSY|EPERM/.test(msg)) && tries < 60) {
-        setTimeout(() => flattenFile(path, bg, fs, zlib, cb, tries + 1), 150);
+        setTimeout(() => fixFile(path, bg, keepAlpha, fs, zlib, cb, tries + 1), 150);
         return;
       }
       cb(msg);
@@ -149,7 +175,7 @@
     } catch (e) { cb(String(e && e.message || e)); }
   }
 
-  const api = { flattenBuffer, flattenFile, crc32 };
+  const api = { fixBuffer, fixFile, crc32 };
   if (typeof window !== 'undefined') window.qtpPngFlat = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(this);

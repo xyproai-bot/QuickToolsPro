@@ -9158,8 +9158,8 @@ function snapFolderPath(dest, custom) {
     return f ? f.fsName : "ERR:Could not open that folder.";
 }
 
-// alpha 0: the panel fills the transparent parts with the comp background
-// colour after the file is written, then calls qtpSnapImport if needed.
+// With alpha (1 keep / 0 drop) the panel cleans up the PNG after it is
+// written (see client/pngflat.js), then calls qtpSnapImport if needed.
 function saveFramePng(name, dest, custom, doImport, addComp, alpha) {
     var comp = app.project.activeItem;
     if (!(comp instanceof CompItem)) return "ERR:Open a composition first.";
@@ -9182,10 +9182,9 @@ function saveFramePng(name, dest, custom, doImport, addComp, alpha) {
     } catch (e) {
         return "ERR:Could not save PNG: " + e.toString();
     }
-    if (alpha === 0 || alpha === false) {
+    if (alpha !== undefined) {
         var bg = comp.bgColor;
-        // the panel fills the transparent parts, then imports if asked
-        return "FLAT:" + bg[0] + "," + bg[1] + "," + bg[2] + "|" + file.fsName;
+        return "PNG:" + (alpha ? 1 : 0) + "|" + bg[0] + "," + bg[1] + "," + bg[2] + "|" + file.fsName;
     }
     if (doImport) return qtpSnapImport(file.fsName, addComp);
     return "Saved " + decodeURI(file.name) + " to " + folder.fsName;

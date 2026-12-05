@@ -5,14 +5,14 @@
 - **進行中：** `wip/layout-redesign`（ROG）。面板改成小卡片排版，刪掉維護者用不到的工具，Wiggle 改成直接在面板上調。
   - 留下的工具：Ease 拉桿、錨點九宮格＋Set Null、Wiggle、Stagger＋Align Time、Time Remap、Loop Keys、Comp Setter（勾選才改寬、高、FPS、長度）、Audio、Snap、Waveform、專案工具（Relink／Sort／Collect／Reduce／Stats／Find & Replace／Trim Comp／Precompose Each＋一顆寬的 PURGE）、顯示工具名稱（預設開）。
   - **Audio 卡（仿 Universal Audio）：** Push＝在放音樂的 comp 選好聲音圖層，推進每個會播到它的巢狀 comp；Refresh 重推（推的紀錄存在專案的「QTP Audio Guides」資料夾註解）；Delete 全刪。Add Here＝在預合成裡把上層的聲音拉進來；Remove 刪掉。每個 comp 最上面放一個上鎖、黃色的 guide layer（不會算圖），裡面是「[Audio] 名稱」guide comp，含聲音和畫面上的波形條（Audio Waveform 效果，播放頭在中間）。齒輪可設波形條開關、上／下、高度%、透明度%、顯示秒數。同一個 comp 用在多處時標橘色，以選取的那個為準。拉長、倒轉、時間重映射都會對好。
-  - **Snap 卡：** 一鍵存當下畫面 PNG，不跳視窗。檔名預設 comp 名＋影格，同名自動加 _2；存到專案旁的 Snapshots（沒存檔就存桌面 QTP Snapshots）或自選資料夾；可勾匯入專案、加進 comp；有開資料夾按鈕。Alpha 勾選（預設）＝保留透明；取消＝透明的地方填 comp 背景色，存成不透明 PNG（AE 先存 RGBA，面板再用 client/pngflat.js 改寫，同樣色深）。AE 存的 PNG 顏色已經混好 comp 背景色（全透明處 RGB＝背景色），所以直接拿掉 alpha；看起來是 straight alpha 的檔才混背景色。
+  - **Snap 卡：** 一鍵存當下畫面 PNG，不跳視窗。檔名預設 comp 名＋影格，同名自動加 _2；存到專案旁的 Snapshots（沒存檔就存桌面 QTP Snapshots）或自選資料夾；可勾匯入專案、加進 comp；有開資料夾按鈕。Alpha 勾選（預設）＝保留透明；取消＝存成不透明 PNG，和 AE 畫面一樣（透明處是 comp 背景色）。AE 的 saveFrameToPng 存出的顏色已經混了 comp 背景色，連半透明處也是，柔邊會帶一圈背景色；所以存完後面板用 client/pngflat.js 改寫（同樣色深）：勾 Alpha 時把背景色扣掉，變成乾淨的 straight alpha；不勾時直接拿掉 alpha。看起來已經是 straight alpha 的檔不扣，拿掉 alpha 時才混背景色。
   - **Waveform 卡（client/wave.js）：** 顯示開著的 comp 和它上層所有 comp 的聲音，照時間對好畫在面板上。左鍵拖曳＝聽聲音並移動 AE 播放頭；Alt＋滾輪縮放；中鍵拖曳平移；換 comp 自動重讀，旁邊按鈕可手動重讀。聲音檔用 Node fs 讀、WebAudio 解碼，AIFF 等瀏覽器不支援的格式會顯示讀不到。
   - 按鈕和切換鈕都改成同一套 24×24 白線＋紅色重點的 SVG 圖示（icons/img/btn_*.svg、seg_*.svg）。
   - 版面：窄面板 2 欄、480px 以上 3 欄、760px 以上 4 欄、260px 以下 1 欄；Waveform 永遠佔最下面一整排。點卡片標題可以摺起來，會記住（localStorage `qtp_folded`）。
   - 主題色只留紅色。錨點固定用 Selection、不忽略遮罩。刪掉的工具只拿掉按鈕，JSX 函式還在，之後再清。
   - **AE 實測（12/05，ROG）：** AE 2025 使用者自己按過舊工具。腳本在空專案跑過：Wiggle、Loop Keys、Comp Setter、Stagger、Trim Comp、Precompose Each 全過；Snap 7 項全過；Audio 19 項全過（和真的巢狀用 sourceTime 比：一般、拉長 200%、倒轉誤差 0，時間重映射 1 格內；Refresh、Delete、橘色標籤、擋錯誤都過）；Waveform 的 JSX 19 項全過（同樣四種情況對時間、上層有 Add Here 不會重複算、最上層 comp 顯示自己的聲音、沒聲音給訊息、播放頭跳到整格、怪檔名 JSON 不壞）。Waveform 面板在瀏覽器用假資料測過畫面、拖曳、縮放、平移。
   - **Push 當機修正（12/05）：** 使用者在「開場-4」按 Push 讓 AE 2027 當機（AE 內部堆疊溢位）。原因是經過長的時間重映射預合成（Pre-comp 2，214 秒）時，程式在時間重映射上一次打了約 6,400 個關鍵影格。現在只留需要的關鍵影格（誤差半格內，一般只有幾個），每次最多加 50 個；反推時間重映射改成內插，誤差從約 1 格降到 0.015 秒內。空專案用同樣結構測過不會當、時間誤差 0；之前的 Audio／Waveform 測試都還是過。之後使用者在開場-4（轉換副本、沒存檔）自己按 Push 成功：推進 71 個 comp（47 個橘色），每個參考圖層最多 3 個時間重映射關鍵影格（Pre-comp 2 只有 2 個，原本約 6,400 個）。
-  - **還沒驗證：** 新的 Audio／Snap／Waveform 按鈕還沒在 AE 面板裡實際點過；拖曳時的聲音只在程式裡寫好，沒實際聽過；選資料夾視窗的樣子、開資料夾按鈕沒試過。Snap 的 Alpha 開關 12/05 已在 AE 2027 空專案的面板實際按過：不勾＝RGB 和 AE 畫面一樣（誤差 0），勾＝RGBA，不勾＋匯入＋加進 comp 也正常。
+  - **還沒驗證：** 新的 Audio／Snap／Waveform 按鈕還沒在 AE 面板裡實際點過；拖曳時的聲音只在程式裡寫好，沒實際聽過；選資料夾視窗的樣子、開資料夾按鈕沒試過。Snap 的 Alpha 開關 12/05 已在 AE 2027 空專案的面板實際按過：不勾＝RGB 和 AE 畫面一樣（誤差 0），不勾＋匯入＋加進 comp 也正常；勾 Alpha 時同一畫面用藍、黑、白三種背景存，扣掉背景後顏色差不到 3（原本差到 153），面板實按的檔 50% 紅＝255,0,0。
   - ExtendScript 的正規式裡，字元集合 `[...]` 中的 `/` 一定要跳脫，不然整份 JSX 會載不進去，所有工具都會壞。
   - ROG 安裝：舊版 v1.0.11 在 Program Files 沒動（要系統管理員權限），備份在 `%LOCALAPPDATA%\QuickToolsPro_backup_v1.0.11_20261205`。新版裝成測試面板 `%APPDATA%\Adobe\CEP\extensions\com.xcmotion.quicktoolpro.dev`（選單「Quick Tool Pro 2.0 (dev)」，只有那份的 manifest 改了 ID）。改程式後要再複製一次過去。
 - **下一步：** 等使用者決定要不要再加工具，然後更新 README 的功能清單、改版本號，再問要不要合併 main 和發版。
