@@ -52,7 +52,17 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
     "comp    comp"
     "project project";
 }
-@media (min-width: 560px) {
+@media (min-width: 480px) {
+  .qtp-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-areas:
+      "ease   remap  loop"
+      "anchor wiggle stagger"
+      "anchor wiggle project"
+      "comp   comp   comp";
+  }
+}
+@media (min-width: 760px) {
   .qtp-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     grid-template-areas:
@@ -75,8 +85,9 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 .card-project { grid-area: project; }
 .card-loop    { grid-area: loop; }
 .card-comp    { grid-area: comp; }
-.card-project .tool-row { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-@media (max-width: 259px) { .card-project .tool-row { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.card-project .tool-row { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+@media (min-width: 480px) and (max-width: 759px) { .card-project .tool-row { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (max-width: 259px) { .card-project .tool-row { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 
 
 /* ── Card ──────────────────────────────────────────────── */
@@ -85,6 +96,15 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
   padding: 7px 8px 8px; display: flex; flex-direction: column; gap: 7px; min-width: 0;
 }
 .card > :last-child:not(.card-title) { margin-top: auto; }
+.card-title { cursor: pointer; display: flex; align-items: center; justify-content: space-between; }
+.card-title::after {
+  content: ""; width: 5px; height: 5px; margin-right: 2px;
+  border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg) translateY(-2px);
+}
+.card-title:hover { color: var(--text); }
+.card.collapsed { align-self: start; padding-bottom: 7px; }
+.card.collapsed > :not(.card-title) { display: none; }
+.card.collapsed .card-title::after { transform: rotate(-45deg); }
 .card-title { font-size: 10px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; }
 
 /* ── Icon tool buttons ─────────────────────────────────── */

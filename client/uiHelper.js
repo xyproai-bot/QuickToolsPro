@@ -56,4 +56,28 @@ document.addEventListener('DOMContentLoaded', () => {
   toggleBtn.addEventListener('click', () => {
     setNames(!root.classList.contains('show-names'));
   });
+
+  // ── Collapsible cards (click the title; remembered) ────────────────────
+  let folded = {};
+  try { folded = JSON.parse(localStorage.getItem('qtp_folded') || '{}') || {}; } catch (e) { folded = {}; }
+  document.querySelectorAll('.card').forEach(card => {
+    const key = card.getAttribute('aria-label');
+    const title = card.querySelector('.card-title');
+    if (!key || !title) return;
+    title.setAttribute('role', 'button');
+    title.setAttribute('tabindex', '0');
+    title.title = 'Click to fold / unfold';
+    const apply = () => {
+      card.classList.toggle('collapsed', !!folded[key]);
+      title.setAttribute('aria-expanded', folded[key] ? 'false' : 'true');
+    };
+    apply();
+    const toggle = () => {
+      folded[key] = !folded[key];
+      try { localStorage.setItem('qtp_folded', JSON.stringify(folded)); } catch (e) {}
+      apply();
+    };
+    title.addEventListener('click', toggle);
+    title.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+  });
 });

@@ -9134,6 +9134,149 @@ function setCompSettings(width, height, fps, duration, unit) {
 
 
 // ============================================================
+// Save Frame as PNG
+// Saves the frame at the playhead of the active comp. If the project
+// is saved, the PNG goes to "Snapshots" next to the .aep; otherwise
+// the user picks a folder. Returns a message for the panel toast.
+// ============================================================
+function _qtpSafeName(s) {
+    return String(s).replace(/[\\/:\*\?"<>\|]/g, "_").replace(/^\s+|\s+$/g, "");
+}
+
+function saveFramePng() {
+    var comp = app.project.activeItem;
+    if (!(comp instanceof CompItem)) return "ERR:Open a composition first.";
+    if (typeof comp.saveFrameToPng !== "function") return "ERR:This version of After Effects cannot save PNG frames.";
+
+    var folder = null;
+    if (app.project.file) {
+        folder = new Folder(app.project.file.parent.fsName + "/Snapshots");
+        if (!folder.exists && !folder.create()) return "ERR:Could not create the Snapshots folder.";
+    } else {
+        folder = Folder.selectDialog("Save PNG to which folder? (save the project to use a Snapshots folder automatically)");
+        if (!folder) return "";
+    }
+
+    var frame = Math.round(comp.time * comp.frameRate);
+    var pad = String(frame);
+    while (pad.length < 5) pad = "0" + pad;
+    var base = _qtpSafeName(comp.name) + "_" + pad;
+    var file = new File(folder.fsName + "/" + base + ".png");
+    var n = 2;
+    while (file.exists) { file = new File(folder.fsName + "/" + base + "_" + n + ".png"); n++; }
+
+    try {
+        comp.saveFrameToPng(comp.time, file);
+    } catch (e) {
+        return "ERR:Could not save PNG: " + e.toString();
+    }
+    return "Saved " + file.name + " in " + folder.name;
+}
+
+// ============================================================
+// Trim Comp
+// With layers selected: trims the comp to the earliest in-point and
+// latest out-point of those layers. With none selected: trims to the
+// work area. Layers (with their keys) and comp markers shift so the
+// content stays in place relative to the new start.
+// ============================================================
+function trimComp() {
+    var comp = app.project.activeItem;
+    if (!(comp instanceof CompItem)) return "ERR:Open a composition first.";
+    var fr = 1 / comp.frameRate;
+    var sel = comp.selectedLayers;
+    var start, end, mode;
+    if (sel.length > 0) {
+        start = sel[0].inPoint; end = sel[0].outPoint;
+        for (var i = 1; i < sel.length; i++) {
+            if (sel[i].inPoint < start) start = sel[i].inPoint;
+            if (sel[i].outPoint > end) end = sel[i].outPoint;
+        }
+        mode = "selected layers";
+    } else {
+        start = comp.workAreaStart;
+        end = comp.workAreaStart + comp.workAreaDuration;
+        mode = "work area";
+    }
+    if (start < 0) start = 0;
+    if (end > comp.duration) end = comp.duration;
+    // snap to whole frames
+    start = Math.round(start / fr) * fr;
+    end = Math.round(end / fr) * fr;
+    var newDur = end - start;
+    if (newDur < fr) return "ERR:Nothing to trim to.";
+    if (Math.abs(start) < fr / 2 && Math.abs(end - comp.duration) < fr / 2) return "Comp is already that length";
+
+    app.beginUndoGroup("QTP Trim Comp");
+    try {
+        if (start > 0) {
+            for (var l = 1; l <= comp.numLayers; l++) {
+                var layer = comp.layer(l);
+                var wasLocked = layer.locked;
+                if (wasLocked) layer.locked = false;
+                layer.startTime = layer.startTime - start;
+                if (wasLocked) layer.locked = true;
+            }
+            var mk = comp.markerProperty;
+            if (mk && mk.numKeys > 0) {
+                var saved = [];
+                for (var k = 1; k <= mk.numKeys; k++) saved.push({ t: mk.keyTime(k), v: mk.keyValue(k) });
+                for (var r = mk.numKeys; r >= 1; r--) mk.removeKey(r);
+                for (var s = 0; s < saved.length; s++) {
+                    var nt = saved[s].t - start;
+                    if (nt >= 0 && nt <= newDur) mk.setValueAtTime(nt, saved[s].v);
+                }
+            }
+        }
+        comp.workAreaStart = 0;
+        comp.duration = newDur;
+        comp.workAreaDuration = newDur;
+    } finally {
+        app.endUndoGroup();
+    }
+    var frames = Math.round(newDur * comp.frameRate);
+    return "Trimmed to " + mode + ": " + frames + " frames";
+}
+
+// ============================================================
+// Precompose Each
+// Wraps every selected layer in its own precomp named "Pre-<layer>".
+// The new precomp layer keeps the original layer's in/out points.
+// ============================================================
+function precomposeEach() {
+    var comp = app.project.activeItem;
+    if (!(comp instanceof CompItem)) return "ERR:Open a composition first.";
+    var sel = comp.selectedLayers;
+    if (sel.length === 0) return "ERR:Select at least one layer.";
+
+    var jobs = [];
+    for (var i = 0; i < sel.length; i++) {
+        jobs.push({ index: sel[i].index, name: sel[i].name, inP: sel[i].inPoint, outP: sel[i].outPoint });
+    }
+    jobs.sort(function (a, b) { return a.index - b.index; });
+
+    var done = 0, failed = 0;
+    app.beginUndoGroup("QTP Precompose Each");
+    try {
+        for (var j = 0; j < jobs.length; j++) {
+            var J = jobs[j];
+            try {
+                comp.layers.precompose([J.index], "Pre-" + J.name, true);
+                var nl = comp.layer(J.index);
+                try { nl.inPoint = J.inP; nl.outPoint = J.outP; } catch (e1) {}
+                done++;
+            } catch (e) { failed++; }
+        }
+    } finally {
+        app.endUndoGroup();
+    }
+    var msg = "Precomposed " + done + " layer(s)";
+    if (failed > 0) return "WARN:" + msg + ", " + failed + " failed";
+    return msg;
+}
+
+
+// ============================================================
 // Reduce Project
 // Reduces the project to only items needed by selected comps.
 // If no comp selected, uses the active comp.

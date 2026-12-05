@@ -658,6 +658,13 @@ window.addEventListener("DOMContentLoaded", () => {
     cs.evalScript(`setCompSettings(${vals.join(", ")}, "${unit}")`, (res) => showResult(res));
   });
 
+  // ── Project / Comp extras ─────────────────────────────────────────────────
+  [["Save PNG", "saveFramePng()"], ["Trim Comp", "trimComp()"], ["Precompose Each", "precomposeEach()"]].forEach(([label, jsx]) => {
+    document.querySelector(`[aria-label="${label}"]`)?.addEventListener("click", () => {
+      cs.evalScript(jsx, (res) => showResult(res));
+    });
+  });
+
   // ── Settings persistence (localStorage) ────────────────────────────────
   const fields = [
     { id: "ease-in-input",  key: "qtp_ease_in"   },
