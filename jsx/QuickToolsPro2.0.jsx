@@ -9277,6 +9277,152 @@ function precomposeEach() {
 
 
 // ============================================================
+// Audio Ref
+// Inside a precomp, brings in the audio layers from the comps it sits
+// in (all the way up), lined up in time, as locked guide layers with
+// video off, so the waveform (LL) and preview audio are there while you
+// animate. Pressing it again refreshes; Remove deletes them.
+// Follows the first place the comp is used. Stops at a precomp layer
+// that is time-remapped or stretched.
+// ============================================================
+var QTP_AUDIO_TAG = "QTP Audio Ref";
+
+function _qtpIsAudioRef(layer) {
+    try { return layer.comment === QTP_AUDIO_TAG; } catch (e) { return false; }
+}
+
+function _qtpRemoveAudioRefs(comp) {
+    var n = 0;
+    for (var i = comp.numLayers; i >= 1; i--) {
+        var l = comp.layer(i);
+        if (_qtpIsAudioRef(l)) {
+            l.locked = false;
+            l.remove();
+            n++;
+        }
+    }
+    return n;
+}
+
+function _qtpParentChain(comp) {
+    var chain = [], cur = comp, offset = 0, multi = false, warped = null;
+    var seen = {};
+    seen[comp.id] = true;
+    for (var depth = 0; depth < 30; depth++) {
+        var users = cur.usedIn;
+        if (!users || users.length === 0) break;
+        var found = null, count = 0;
+        for (var u = 0; u < users.length; u++) {
+            var P = users[u];
+            for (var i = 1; i <= P.numLayers; i++) {
+                var L = P.layer(i);
+                if (L.source === cur && !_qtpIsAudioRef(L)) {
+                    count++;
+                    if (!found) found = { comp: P, layer: L };
+                }
+            }
+        }
+        if (!found || seen[found.comp.id]) break;
+        if (count > 1) multi = true;
+        var inst = found.layer;
+        if (inst.timeRemapEnabled || Math.abs(inst.stretch - 100) > 0.001) {
+            warped = found.comp.name;
+            break;
+        }
+        seen[found.comp.id] = true;
+        offset += inst.startTime;
+        chain.push({ comp: found.comp, layer: inst, offset: offset });
+        cur = found.comp;
+    }
+    return { chain: chain, multi: multi, warped: warped, ancestors: seen };
+}
+
+function _qtpCopyProp(src, dst, shift) {
+    try {
+        if (src.numKeys > 0) {
+            while (dst.numKeys > 0) dst.removeKey(1);
+            for (var k = 1; k <= src.numKeys; k++) dst.setValueAtTime(src.keyTime(k) - shift, src.keyValue(k));
+        } else {
+            dst.setValue(src.value);
+        }
+    } catch (e) {}
+}
+
+function bringAudioRef() {
+    var comp = app.project.activeItem;
+    if (!(comp instanceof CompItem)) return "ERR:Open the precomp you are animating first.";
+    var info = _qtpParentChain(comp);
+    if (info.chain.length === 0) {
+        if (info.warped) return "ERR:The layer for this comp in " + info.warped + " is time-remapped or stretched, so the audio can't be lined up.";
+        return "ERR:This comp isn't used inside another comp.";
+    }
+
+    var added = 0, skipped = 0;
+    app.beginUndoGroup("QTP Audio Ref");
+    try {
+        _qtpRemoveAudioRefs(comp);
+        for (var c = 0; c < info.chain.length; c++) {
+            var lvl = info.chain[c];
+            var P = lvl.comp;
+            for (var i = 1; i <= P.numLayers; i++) {
+                var A = P.layer(i);
+                if (A === lvl.layer || _qtpIsAudioRef(A)) continue;
+                if (!(A instanceof AVLayer) || !A.hasAudio || !A.audioEnabled || !A.source) continue;
+                if (A.source instanceof CompItem && info.ancestors[A.source.id]) { skipped++; continue; }
+                try {
+                    var nl = comp.layers.add(A.source);
+                    if (Math.abs(A.stretch - 100) > 0.001) nl.stretch = A.stretch;
+                    nl.startTime = A.startTime - lvl.offset;
+                    if (A.timeRemapEnabled) {
+                        nl.timeRemapEnabled = true;
+                        _qtpCopyProp(A.property("ADBE Time Remapping"), nl.property("ADBE Time Remapping"), lvl.offset);
+                    }
+                    nl.inPoint = A.inPoint - lvl.offset;
+                    nl.outPoint = A.outPoint - lvl.offset;
+                    var srcLv = A.property("ADBE Audio Group");
+                    var dstLv = nl.property("ADBE Audio Group");
+                    if (srcLv && dstLv) _qtpCopyProp(srcLv.property("ADBE Audio Levels"), dstLv.property("ADBE Audio Levels"), lvl.offset);
+                    nl.name = "[REF] " + A.name + (c > 0 ? " (" + P.name + ")" : "");
+                    nl.comment = QTP_AUDIO_TAG;
+                    if (nl.hasVideo) nl.enabled = false;
+                    nl.audioEnabled = true;
+                    nl.guideLayer = true;
+                    nl.label = 2;
+                    nl.moveToEnd();
+                    nl.locked = true;
+                    added++;
+                } catch (eAdd) {
+                    skipped++;
+                    try { if (nl) { nl.locked = false; nl.remove(); } } catch (eRm) {}
+                }
+                nl = null;
+            }
+        }
+    } finally {
+        app.endUndoGroup();
+    }
+
+    var notes = [];
+    if (info.multi) notes.push("comp is used in more than one place, followed " + info.chain[0].comp.name);
+    if (info.warped) notes.push("stopped at " + info.warped + " (time-remapped or stretched)");
+    if (skipped > 0) notes.push(skipped + " skipped");
+    if (added === 0) return "WARN:No audio found in " + info.chain[0].comp.name + (notes.length ? " (" + notes.join("; ") + ")" : "");
+    var msg = "Added " + added + " audio ref(s) from " + info.chain[0].comp.name;
+    if (notes.length) return "WARN:" + msg + " (" + notes.join("; ") + ")";
+    return msg;
+}
+
+function removeAudioRef() {
+    var comp = app.project.activeItem;
+    if (!(comp instanceof CompItem)) return "ERR:Open a composition first.";
+    app.beginUndoGroup("QTP Remove Audio Ref");
+    var n = 0;
+    try { n = _qtpRemoveAudioRefs(comp); } finally { app.endUndoGroup(); }
+    if (n === 0) return "WARN:No audio refs in this comp.";
+    return "Removed " + n + " audio ref(s)";
+}
+
+// ============================================================
 // Reduce Project
 // Reduces the project to only items needed by selected comps.
 // If no comp selected, uses the active comp.

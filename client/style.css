@@ -49,6 +49,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
     "ease    remap"
     "anchor  wiggle"
     "stagger loop"
+    "audio   audio"
     "comp    comp"
     "project project";
 }
@@ -56,10 +57,11 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
   .qtp-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     grid-template-areas:
-      "ease   remap  loop"
-      "anchor wiggle stagger"
-      "anchor wiggle project"
-      "comp   comp   comp";
+      "ease    remap   loop"
+      "anchor  wiggle  stagger"
+      "anchor  wiggle  audio"
+      "comp    comp    comp"
+      "project project project";
   }
 }
 @media (min-width: 760px) {
@@ -68,13 +70,13 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
     grid-template-areas:
       "ease    anchor wiggle remap"
       "stagger anchor wiggle loop"
-      "comp    comp   project project";
+      "comp    comp   audio   project";
   }
 }
 @media (max-width: 259px) {
   .qtp-grid {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "ease" "anchor" "wiggle" "stagger" "remap" "loop" "comp" "project";
+    grid-template-areas: "ease" "anchor" "wiggle" "stagger" "remap" "loop" "audio" "comp" "project";
   }
 }
 .card-ease    { grid-area: ease; }
@@ -85,8 +87,10 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 .card-project { grid-area: project; }
 .card-loop    { grid-area: loop; }
 .card-comp    { grid-area: comp; }
+.card-audio   { grid-area: audio; }
+.card-hint { margin: 0; font-size: 10px; line-height: 1.35; color: var(--muted); }
 .card-project .tool-row { grid-template-columns: repeat(9, minmax(0, 1fr)); }
-@media (min-width: 480px) and (max-width: 759px) { .card-project .tool-row { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (min-width: 760px) { .card-project .tool-row { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 @media (max-width: 259px) { .card-project .tool-row { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 
 

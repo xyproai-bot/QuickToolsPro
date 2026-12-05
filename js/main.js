@@ -645,6 +645,14 @@ window.addEventListener("DOMContentLoaded", () => {
     cs.evalScript("removeLoopKeys()", (res) => showResult(res));
   });
 
+  // ── Audio Ref ────────────────────────────────────────────────────────────
+  document.getElementById("aud-bring")?.addEventListener("click", () => {
+    cs.evalScript("bringAudioRef()", (res) => showResult(res));
+  });
+  document.getElementById("aud-remove")?.addEventListener("click", () => {
+    cs.evalScript("removeAudioRef()", (res) => showResult(res));
+  });
+
   // ── Comp Setter ──────────────────────────────────────────────────────────
   document.getElementById("cs-apply")?.addEventListener("click", () => {
     const pick = (key) => {
