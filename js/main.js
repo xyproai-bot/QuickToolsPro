@@ -667,10 +667,56 @@ window.addEventListener("DOMContentLoaded", () => {
   });
 
   // ── Project / Comp extras ─────────────────────────────────────────────────
-  [["Save PNG", "saveFramePng()"], ["Trim Comp", "trimComp()"], ["Precompose Each", "precomposeEach()"]].forEach(([label, jsx]) => {
+  [["Trim Comp", "trimComp()"], ["Precompose Each", "precomposeEach()"]].forEach(([label, jsx]) => {
     document.querySelector(`[aria-label="${label}"]`)?.addEventListener("click", () => {
       cs.evalScript(jsx, (res) => showResult(res));
     });
+  });
+
+  // ── Snap (save frame as PNG, no dialogs) ─────────────────────────────────
+  const jsxStr = (v) => String(v == null ? "" : v).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  const snapFolderKey = "qtp_snap_folder";
+  const getSnapFolder = () => { try { return localStorage.getItem(snapFolderKey) || ""; } catch (e) { return ""; } };
+  const snapPick = document.getElementById("snap-pick");
+  const refreshSnapPick = () => { if (snapPick) snapPick.dataset.tooltipInfo = getSnapFolder() ? "Custom folder: " + getSnapFolder() : "Choose the custom folder"; };
+  refreshSnapPick();
+  function chooseFolder(title) {
+    try {
+      const r = window.cep.fs.showOpenDialogEx(false, true, title, getSnapFolder() || "");
+      if (r && r.err === 0) return (r.data && r.data.length) ? r.data[0] : null;
+    } catch (e) {}
+    return pickFolder(title);
+  }
+  snapPick?.addEventListener("click", () => {
+    const f = chooseFolder("Folder for Snap PNGs");
+    if (!f) return;
+    try { localStorage.setItem(snapFolderKey, f); } catch (e) {}
+    const custom = document.querySelector('input[name="snap-dest"][value="custom"]');
+    if (custom) { custom.checked = true; custom.dispatchEvent(new Event("change")); }
+    refreshSnapPick();
+    showToast("Snap folder: " + f, "ok");
+  });
+  const snapArgs = () => {
+    const dest = getRadioValue("snap-dest") || "project";
+    return { dest, folder: dest === "custom" ? getSnapFolder() : "" };
+  };
+  document.getElementById("snap-open")?.addEventListener("click", () => {
+    const a = snapArgs();
+    cs.evalScript(`snapFolderPath("${a.dest}", "${jsxStr(a.folder)}")`, (res) => {
+      if (!res || res.indexOf("ERR:") === 0 || _isEvalError(res)) { showResult(res || "ERR:Could not open the folder"); return; }
+      try {
+        const cp = cep_node['require']('child_process');
+        if (_isMac) cp.exec(`open "${res}"`); else cp.exec(`explorer "${res}"`);
+      } catch (e) { showToast(res, "ok", 5000); }
+    });
+  });
+  document.getElementById("snap-btn")?.addEventListener("click", () => {
+    const a = snapArgs();
+    if (a.dest === "custom" && !a.folder) { showToast("Choose a custom folder first (… button)", "warn", 4000); return; }
+    const name = document.getElementById("snap-name")?.value.trim() || "";
+    const imp = document.getElementById("snap-import")?.checked ? 1 : 0;
+    const add = document.getElementById("snap-add")?.checked ? 1 : 0;
+    cs.evalScript(`saveFramePng("${jsxStr(name)}", "${a.dest}", "${jsxStr(a.folder)}", ${imp}, ${imp && add ? 1 : 0})`, (res) => showResult(res));
   });
 
   // ── Settings persistence (localStorage) ────────────────────────────────
@@ -690,6 +736,7 @@ window.addEventListener("DOMContentLoaded", () => {
     { id: "cs-h",           key: "qtp_cs_h"      },
     { id: "cs-fps",         key: "qtp_cs_fps"    },
     { id: "cs-dur",         key: "qtp_cs_dur"    },
+    { id: "snap-name",      key: "qtp_snap_name" },
   ];
   const checks = [
     { selector: '#affect-layer',              key: "qtp_affect_layer" },
@@ -702,6 +749,8 @@ window.addEventListener("DOMContentLoaded", () => {
     { selector: '#cs-h-on',                   key: "qtp_cs_h_on"      },
     { selector: '#cs-fps-on',                 key: "qtp_cs_fps_on"    },
     { selector: '#cs-dur-on',                 key: "qtp_cs_dur_on"    },
+    { selector: '#snap-import',               key: "qtp_snap_import" },
+    { selector: '#snap-add',                  key: "qtp_snap_add"    },
   ];
   fields.forEach(({ id, key }) => {
     const el = document.getElementById(id);
@@ -723,7 +772,7 @@ window.addEventListener("DOMContentLoaded", () => {
     el.addEventListener("change", () => localStorage.setItem(key, el.checked));
   });
 
-  ["remap-loop", "remap-type", "loop-dir", "loop-type", "cs-unit"].forEach((name) => {
+  ["remap-loop", "remap-type", "loop-dir", "loop-type", "cs-unit", "snap-dest"].forEach((name) => {
     const key = "qtp_radio_" + name;
     let v = null;
     try { v = localStorage.getItem(key); } catch (e) {}

@@ -9134,33 +9134,43 @@ function setCompSettings(width, height, fps, duration, unit) {
 
 
 // ============================================================
-// Save Frame as PNG
-// Saves the frame at the playhead of the active comp. If the project
-// is saved, the PNG goes to "Snapshots" next to the .aep; otherwise
-// the user picks a folder. Returns a message for the panel toast.
+// Snap (save the frame at the playhead as PNG)
+// No dialogs. dest "project": Snapshots next to the .aep, or
+// Desktop/QTP Snapshots while the project is unsaved. dest "custom":
+// the folder chosen in the panel. Optionally imports the PNG into the
+// project (folder "QTP Snapshots") and adds it to the comp.
 // ============================================================
 function _qtpSafeName(s) {
     return String(s).replace(new RegExp('[\\\\/:*?"<>|]', "g"), "_").replace(/^\s+|\s+$/g, "");
 }
 
-function saveFramePng() {
+function _qtpPngFolder(dest, custom) {
+    var folder;
+    if (dest === "custom" && custom) folder = new Folder(custom);
+    else if (app.project.file) folder = new Folder(app.project.file.parent.fsName + "/Snapshots");
+    else folder = new Folder(Folder.desktop.fsName + "/QTP Snapshots");
+    if (!folder.exists && !folder.create()) return null;
+    return folder;
+}
+
+function snapFolderPath(dest, custom) {
+    var f = _qtpPngFolder(dest, custom);
+    return f ? f.fsName : "ERR:Could not open that folder.";
+}
+
+function saveFramePng(name, dest, custom, doImport, addComp) {
     var comp = app.project.activeItem;
     if (!(comp instanceof CompItem)) return "ERR:Open a composition first.";
     if (typeof comp.saveFrameToPng !== "function") return "ERR:This version of After Effects cannot save PNG frames.";
-
-    var folder = null;
-    if (app.project.file) {
-        folder = new Folder(app.project.file.parent.fsName + "/Snapshots");
-        if (!folder.exists && !folder.create()) return "ERR:Could not create the Snapshots folder.";
-    } else {
-        folder = Folder.selectDialog("Save PNG to which folder? (save the project to use a Snapshots folder automatically)");
-        if (!folder) return "";
-    }
+    var folder = _qtpPngFolder(dest, custom);
+    if (!folder) return "ERR:Could not create the folder.";
 
     var frame = Math.round(comp.time * comp.frameRate);
     var pad = String(frame);
     while (pad.length < 5) pad = "0" + pad;
-    var base = _qtpSafeName(comp.name) + "_" + pad;
+    var base = _qtpSafeName(name ? name : comp.name);
+    if (!base) base = "frame";
+    base += "_" + pad;
     var file = new File(folder.fsName + "/" + base + ".png");
     var n = 2;
     while (file.exists) { file = new File(folder.fsName + "/" + base + "_" + n + ".png"); n++; }
@@ -9170,8 +9180,32 @@ function saveFramePng() {
     } catch (e) {
         return "ERR:Could not save PNG: " + e.toString();
     }
-    return "Saved " + decodeURI(file.name) + " in " + decodeURI(folder.name);
+    var shown = decodeURI(file.name);
+    if (doImport) {
+        var last = -1;
+        for (var w = 0; w < 100; w++) {
+            if (file.exists && file.length > 0 && file.length === last) break;
+            last = file.exists ? file.length : -1;
+            $.sleep(100);
+        }
+        if (!file.exists) return "WARN:Saved " + shown + ", but it wasn't ready to import yet";
+        try {
+            var item = app.project.importFile(new ImportOptions(file));
+            var pf = null;
+            for (var i = 1; i <= app.project.numItems; i++) {
+                var it = app.project.item(i);
+                if (it instanceof FolderItem && it.name === "QTP Snapshots") { pf = it; break; }
+            }
+            if (!pf) pf = app.project.items.addFolder("QTP Snapshots");
+            item.parentFolder = pf;
+            if (addComp) comp.layers.add(item);
+        } catch (e2) {
+            return "WARN:Saved " + shown + ", but importing failed: " + e2.toString();
+        }
+    }
+    return "Saved " + shown + " to " + folder.fsName;
 }
+
 
 // ============================================================
 // Trim Comp

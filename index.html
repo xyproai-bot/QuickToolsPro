@@ -178,6 +178,30 @@
         </div>
       </section>
 
+      <!-- Snap -->
+      <section class="card card-snap" aria-label="Snap">
+        <h3 class="card-title">Snap</h3>
+        <input type="text" id="snap-name" class="snap-name" placeholder="Name (comp name)" aria-label="File name" />
+        <div class="snap-dest">
+          <div class="seg" role="radiogroup" aria-label="Save to">
+            <label><input type="radio" name="snap-dest" value="project" checked /><span>Project</span></label>
+            <label><input type="radio" name="snap-dest" value="custom" /><span>Custom</span></label>
+          </div>
+          <button class="text-btn mini" id="snap-pick" aria-label="Choose Folder"
+            data-tooltip-info="Choose the custom folder">&hellip;</button>
+          <button class="text-btn mini" id="snap-open" aria-label="Open Folder"
+            data-tooltip-info="Open the folder the PNGs are saved to">&#8599;</button>
+        </div>
+        <div class="snap-opts">
+          <label class="check"><input type="checkbox" id="snap-import" /><span class="check-box"></span><span>Import</span></label>
+          <label class="check"><input type="checkbox" id="snap-add" /><span class="check-box"></span><span>Add to comp</span></label>
+        </div>
+        <button class="wide-btn" id="snap-btn" aria-label="Snap PNG"
+          data-tooltip-info="Save the frame at the playhead as a PNG. Project = Snapshots folder next to the .aep (Desktop/QTP Snapshots if the project isn't saved yet).">
+          <img src="./icons/img/btn_savePng.svg" alt="" /><span>SNAP</span>
+        </button>
+      </section>
+
       <!-- Comp Setter -->
       <section class="card card-comp" aria-label="Comp Setter">
         <h3 class="card-title">Comp Setter</h3>
@@ -230,9 +254,6 @@
           </button>
           <button class="tool-btn" aria-label="Find Replace" data-tooltip-info="Find & Replace text in all expressions across the entire project">
             <img src="./icons/img/btn_findreplace.svg" alt="" />
-          </button>
-          <button class="tool-btn" aria-label="Save PNG" data-tooltip-info="Save the frame at the playhead as PNG (Snapshots folder next to the .aep, or pick a folder)">
-            <img src="./icons/img/btn_savePng.svg" alt="" />
           </button>
           <button class="tool-btn" aria-label="Trim Comp" data-tooltip-info="Trim the comp to the selected layers. With no layer selected: trim to the work area.">
             <img src="./icons/img/btn_trimComp.svg" alt="" />
