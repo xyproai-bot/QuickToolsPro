@@ -46,12 +46,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function setNames(on) {
     root.classList.toggle('show-names', on);
-    try { localStorage.setItem('qtp_show_names', on ? '1' : '0'); } catch (e) {}
+    try { localStorage.setItem('qtp_names', on ? '1' : '0'); } catch (e) {}
   }
 
+  // Names are on unless the user turned them off (key renamed so the new default applies)
   let saved = null;
-  try { saved = localStorage.getItem('qtp_show_names'); } catch (e) {}
-  setNames(saved === '1');
+  try { saved = localStorage.getItem('qtp_names'); } catch (e) {}
+  setNames(saved !== '0');
 
   toggleBtn.addEventListener('click', () => {
     setNames(!root.classList.contains('show-names'));
