@@ -689,16 +689,16 @@ window.addEventListener("DOMContentLoaded", () => {
     });
   });
 
-  // Crop Comp: AE renders sample frames to temporary PNGs, the panel finds the
-  // pixels that show (alpha > 0) and AE then crops to them. Alt+click: only the
-  // current frame instead of frames across the whole comp.
+  // Crop Comp: AE renders the frame at the playhead (Alt+click: frames across
+  // the whole comp) to temporary PNGs, the panel finds the pixels that show
+  // (alpha > 0) and AE then crops to them.
   let cropBusy = false;
   document.querySelector('[aria-label="Crop Comp"]')?.addEventListener("click", (e) => {
     if (cropBusy) return;
     cropBusy = true;
     const done = (r) => { cropBusy = false; showResult(r); };
-    showToast("Rendering frames…", "ok", 120000);
-    cs.evalScript(`qtpCropPrepare(${e.altKey ? 1 : 0})`, (res) => {
+    showToast(e.altKey ? "Rendering frames…" : "Rendering the frame…", "ok", 120000);
+    cs.evalScript(`qtpCropPrepare(${e.altKey ? 0 : 1})`, (res) => {
       if (!res || res.charAt(0) !== "{") { done(res); return; }
       let job, fs, zlib;
       try {

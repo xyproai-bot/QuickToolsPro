@@ -9591,7 +9591,8 @@ function _qtpCropCompById(id) {
 // layers are skipped and named at the end). Renders sample frames of each
 // comp to temporary PNGs, which the panel reads to find the visible pixels,
 // then calls qtpCropApply. Renders are queued, so the files appear a little
-// later. oneFrame 1 = only the current frame, 0 = frames across the whole comp.
+// later. oneFrame 1 = only the frame at the playhead (normal click), 0 = frames
+// across the whole comp (Alt+click).
 // Returns JSON, or a plain message when it is done already / can't start.
 function qtpCropPrepare(oneFrame) {
     var comp = app.project.activeItem;
