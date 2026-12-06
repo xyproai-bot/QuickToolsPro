@@ -9287,16 +9287,17 @@ function trimComp() {
 
 // ============================================================
 // Crop Comp
-// Shrinks the open comp to the area its visible layers cover over the
-// whole comp duration, then moves the layers back so nothing moves on
-// screen. Bounds come from sourceRectAtTime and each layer's 2D
-// transform (with its parents); effects that spill outside a layer
-// (glow, shadow) are not counted. Never makes the comp bigger. Width
-// and height end up even where the old frame leaves room.
-// In comps that use this comp, the layer's anchor point (and its masks,
-// effect points and child layers) moves by the same amount, so those
-// comps look the same. 3D layers and expressions that use the comp size
-// only get a warning.
+// Crops comps to the pixels that actually show (alpha > 0), so transparent
+// parts of a layer are cut off too. No layer selected: the open comp. Layers
+// selected: the source comps of the selected precomp layers (other layers
+// are skipped). The panel renders sample frames (qtpCropPrepare), finds the
+// visible pixels in the PNGs (client/pngflat.js alphaBox) and then calls
+// qtpCropApply. Layers are moved back so nothing moves on screen. In comps
+// that use a cropped comp, the layer's anchor point (and its masks, effect
+// points and child layers) moves by the same amount, so those comps look the
+// same. Never makes a comp bigger; width / height are whole pixels and even
+// where the old frame leaves room. 3D layers and expressions that use the
+// comp size only get a warning.
 // ============================================================
 function _qtpCropTf(L) {
     var tg = L.property("ADBE Transform Group");
@@ -9476,21 +9477,18 @@ function _qtpPutBackJob(job, dx, dy) {
     }
 }
 
-function cropCompToContent() {
-    var comp = app.project.activeItem;
-    if (!(comp instanceof CompItem)) return "ERR:Open a composition first.";
-    var W = comp.width, H = comp.height, fd = comp.frameDuration, dur = comp.duration;
-    var solo = false, threeD = 0, l;
+// Box around the layers from their bounds (sourceRectAtTime + 2D transform),
+// over the whole comp. Only used when this AE can't render PNG frames.
+// Returns [x0, y0, x1, y1] in comp pixels, or null.
+function _qtpCropLayerBox(comp) {
+    var fd = comp.frameDuration, dur = comp.duration, solo = false, l;
     for (l = 1; l <= comp.numLayers; l++) if (comp.layer(l).solo) solo = true;
-
-    // 1) bounds of every visible layer over the whole comp
     var minX = 1e12, minY = 1e12, maxX = -1e12, maxY = -1e12, found = false;
     for (l = 1; l <= comp.numLayers; l++) {
         var L = comp.layer(l);
         if (!_qtpCropCounts(L, solo)) continue;
         var t0 = Math.max(0, L.inPoint), t1 = Math.min(dur, L.outPoint);
         if (t1 <= t0) continue;
-        if (L.threeDLayer) threeD++;
         var chain = _qtpCropChain(L);
         var shapeLike = (L instanceof TextLayer) || (L instanceof ShapeLayer);
         var times = [t0];
@@ -9519,12 +9517,19 @@ function cropCompToContent() {
             }
         }
     }
-    if (!found) return "ERR:No visible layers to crop to.";
+    return found ? [minX, minY, maxX, maxY] : null;
+}
 
-    // 2) new frame inside the old one, whole pixels, even size where there is room
-    var x0 = Math.max(0, Math.floor(minX + 1e-6)), y0 = Math.max(0, Math.floor(minY + 1e-6));
-    var x1 = Math.min(W, Math.ceil(maxX - 1e-6)), y1 = Math.min(H, Math.ceil(maxY - 1e-6));
-    if (x1 <= x0 || y1 <= y0) return "ERR:The visible layers are all outside the comp.";
+// Crops comp to the box [x0, y0, x1, y1] (comp pixels, x1 / y1 exclusive)
+// and moves its layers back so nothing moves; also fixes the layers in other
+// comps that use it. Call inside an undo group.
+// Returns { changed, text, warn: [] }.
+function _qtpCropToBox(comp, bx0, by0, bx1, by1) {
+    var W = comp.width, H = comp.height, warn = [], l;
+    var x0 = Math.max(0, Math.floor(bx0 + 1e-6)), y0 = Math.max(0, Math.floor(by0 + 1e-6));
+    var x1 = Math.min(W, Math.ceil(bx1 - 1e-6)), y1 = Math.min(H, Math.ceil(by1 - 1e-6));
+    if (x1 <= x0 || y1 <= y0) return { changed: false, text: comp.name + ": nothing visible inside the comp", warn: [] };
+    // whole pixels, at least 4 (AE's minimum), even size where the old frame leaves room
     function fit(lo, hi, max) {
         while (hi - lo < 4 && (lo > 0 || hi < max)) { if (hi < max) hi++; else lo--; }
         if ((hi - lo) % 2 === 1 && hi - lo < max) { if (hi < max) hi++; else lo--; }
@@ -9533,10 +9538,14 @@ function cropCompToContent() {
     var fx = fit(x0, x1, W), fy = fit(y0, y1, H);
     x0 = fx[0]; x1 = fx[1]; y0 = fy[0]; y1 = fy[1];
     var nw = x1 - x0, nh = y1 - y0;
-    if (nw === W && nh === H) return "Comp already fits its content (" + W + " x " + H + ")";
+    if (nw === W && nh === H) return { changed: false, text: comp.name + " already fits its content (" + W + " x " + H + ")", warn: [] };
 
-    // 3) save what has to move, resize, then write it back moved
+    var threeD = 0;
+    for (l = 1; l <= comp.numLayers; l++) {
+        try { if (comp.layer(l).threeDLayer && comp.layer(l).enabled) threeD++; } catch (e0) {}
+    }
     var sizeExprs = _qtpCropSizeExprs(comp), jobs = [], notFixed = 0, parents = {}, nParents = 0;
+    // save everything that has to move, then resize, then write it back moved
     var own = { layers: [], snaps: [] };
     for (l = 1; l <= comp.numLayers; l++) {
         if (comp.layer(l).parent) continue;
@@ -9553,27 +9562,115 @@ function cropCompToContent() {
             if (job) jobs.push(job); else notFixed++;
         }
     }
+    comp.width = nw;
+    comp.height = nh;
+    _qtpPutBackJob(own, -x0, -y0);
+    for (var q = 0; q < jobs.length; q++) {
+        _qtpPutBackJob(jobs[q], -x0, -y0);
+        if (!parents[jobs[q].comp.id]) { parents[jobs[q].comp.id] = true; nParents++; }
+    }
+
+    var text = comp.name + " " + nw + " x " + nh + " (was " + W + " x " + H + ")";
+    if (nParents > 0) text += ", kept in place in " + nParents + " comp(s) that use it";
+    if (threeD > 0) warn.push(comp.name + ": " + threeD + " 3D layer(s) may look different (perspective follows the comp size), check them");
+    if (sizeExprs > 0) warn.push(comp.name + ": " + sizeExprs + " expression(s) use the comp size and may move");
+    if (notFixed > 0) warn.push(comp.name + ": " + notFixed + " layer(s) in other comps have an anchor point expression and may move");
+    return { changed: true, text: text, warn: warn };
+}
+
+function _qtpCropCompById(id) {
+    for (var i = 1; i <= app.project.numItems; i++) {
+        var it = app.project.item(i);
+        if ((it instanceof CompItem) && String(it.id) === String(id)) return it;
+    }
+    return null;
+}
+
+// Step 1 (panel button). What to crop: with no layer selected the open comp;
+// with layers selected the source comps of the selected precomp layers (other
+// layers are skipped and named at the end). Renders sample frames of each
+// comp to temporary PNGs, which the panel reads to find the visible pixels,
+// then calls qtpCropApply. Renders are queued, so the files appear a little
+// later. oneFrame 1 = only the current frame, 0 = frames across the whole comp.
+// Returns JSON, or a plain message when it is done already / can't start.
+function qtpCropPrepare(oneFrame) {
+    var comp = app.project.activeItem;
+    if (!(comp instanceof CompItem)) return "ERR:Open a composition first.";
+    var sel = comp.selectedLayers, targets = [], skipped = [], seen = {}, i;
+    if (sel.length === 0) {
+        targets.push({ comp: comp, time: comp.time });
+    } else {
+        for (i = 0; i < sel.length; i++) {
+            var L = sel[i], src = null;
+            try { src = L.source; } catch (e0) { src = null; }
+            if (!(src instanceof CompItem) || _qtpIsGuideComp(src)) { skipped.push(L.name); continue; }
+            if (seen[src.id]) continue;
+            seen[src.id] = true;
+            var st = 0;
+            try { st = L.sourceTime(comp.time); } catch (e1) { st = src.time; }
+            targets.push({ comp: src, time: Math.max(0, Math.min(src.duration - src.frameDuration, st)) });
+        }
+        if (targets.length === 0) return "ERR:Select precomp layers to crop, or nothing to crop this comp. Not precomps: " + skipped.join(", ");
+    }
+
+    // AE before 2023 can't render a frame to a file: use the layer bounds instead.
+    if (typeof comp.saveFrameToPng !== "function") {
+        var spec = [];
+        for (i = 0; i < targets.length; i++) {
+            var b = _qtpCropLayerBox(targets[i].comp);
+            spec.push(targets[i].comp.id + "," + (b ? b.join(",") : "none"));
+        }
+        return qtpCropApply(spec.join(";"), skipped.join(", "), 1);
+    }
+
+    var folder = new Folder(Folder.temp.fsName + "/qtp_crop_" + new Date().getTime());
+    if (!folder.exists && !folder.create()) return "ERR:Could not create a temporary folder.";
+    var parts = [];
+    for (i = 0; i < targets.length; i++) {
+        var T = targets[i].comp, fd = T.frameDuration, times = [];
+        if (oneFrame) {
+            times.push(Math.round(targets[i].time / fd) * fd);
+        } else {
+            var n = Math.max(1, Math.round(T.duration / fd)), count = Math.min(n, 40);
+            for (var k = 0; k < count; k++) times.push(Math.floor(k * (n - 1) / Math.max(1, count - 1)) * fd);
+        }
+        var files = [];
+        for (var f = 0; f < times.length; f++) {
+            var file = new File(folder.fsName + "/c" + i + "_" + f + ".png");
+            try { T.saveFrameToPng(times[f], file); } catch (e2) { return "ERR:Could not render " + T.name + ": " + e2.toString(); }
+            files.push(_qtpJsStr(file.fsName));
+        }
+        parts.push('{"id":' + T.id + ',"name":' + _qtpJsStr(T.name) + ',"w":' + T.width + ',"h":' + T.height + ',"files":[' + files.join(",") + "]}");
+    }
+    return '{"folder":' + _qtpJsStr(folder.fsName) + ',"skipped":' + _qtpJsStr(skipped.join(", ")) + ',"targets":[' + parts.join(",") + "]}";
+}
+
+// Step 2: spec = "id,x0,y0,x1,y1;id,none;..." (comp pixels, x1 / y1 exclusive;
+// none = nothing visible). All comps are cropped in one undo step.
+function qtpCropApply(spec, skipped, layerBounds) {
+    var items = String(spec).split(";"), done = [], same = [], empty = [], warn = [], i;
     app.beginUndoGroup("QTP Crop Comp");
     try {
-        comp.width = nw;
-        comp.height = nh;
-        _qtpPutBackJob(own, -x0, -y0);
-        for (var q = 0; q < jobs.length; q++) {
-            _qtpPutBackJob(jobs[q], -x0, -y0);
-            if (!parents[jobs[q].comp.id]) { parents[jobs[q].comp.id] = true; nParents++; }
+        for (i = 0; i < items.length; i++) {
+            var p = items[i].split(","), C = _qtpCropCompById(p[0]);
+            if (!C) continue;
+            if (p[1] === "none" || p.length < 5) { empty.push(C.name); continue; }
+            var r = _qtpCropToBox(C, parseFloat(p[1]), parseFloat(p[2]), parseFloat(p[3]), parseFloat(p[4]));
+            if (r.changed) done.push(r.text); else same.push(r.text);
+            for (var w = 0; w < r.warn.length; w++) warn.push(r.warn[w]);
         }
     } finally {
         app.endUndoGroup();
     }
-
-    var msg = "Cropped to " + nw + " x " + nh + " (was " + W + " x " + H + ")";
-    if (nParents > 0) msg += ", kept in place in " + nParents + " comp(s) that use it";
-    var warn = [];
-    if (threeD > 0) warn.push(threeD + " 3D layer(s) may look different (perspective follows the comp size), check them");
-    if (sizeExprs > 0) warn.push(sizeExprs + " expression(s) use the comp size and may move");
-    if (notFixed > 0) warn.push(notFixed + " layer(s) in other comps have an anchor point expression and may move");
-    if (warn.length > 0) return "WARN:" + msg + ". " + warn.join(". ") + ".";
-    return msg;
+    var msg = [];
+    if (done.length > 0) msg.push("Cropped " + done.join("; "));
+    if (same.length > 0) msg.push(same.join("; "));
+    if (empty.length > 0) warn.push("Nothing visible in " + empty.join(", "));
+    if (skipped) warn.push("Not cropped (not precomps): " + skipped);
+    if (layerBounds) msg.push("(layer bounds: this After Effects can't render frames for an exact crop)");
+    if (done.length === 0 && same.length === 0) return "ERR:" + warn.join(". ");
+    if (warn.length > 0) return "WARN:" + msg.join(". ") + ". " + warn.join(". ") + ".";
+    return msg.join(". ");
 }
 
 // ============================================================

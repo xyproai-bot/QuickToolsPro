@@ -6,6 +6,7 @@
 //   keepAlpha false: drop the alpha (opaque RGB / grey, same as AE's viewer).
 // Same bit depth as the original. Files that already have straight alpha are
 // left alone (alpha kept) or mixed over the background (alpha dropped).
+// alphaBox / alphaBoxFile: the box around the visible pixels (Crop Comp).
 (function (root) {
   let crcTable = null;
   function crc32(buf) {
@@ -31,10 +32,10 @@
     return out;
   }
 
-  // Returns { buf } with the new file, { same: true } if nothing needs to
-  // change, or throws "incomplete" if the file is still being written.
-  function fixBuffer(b, bg, zlib, keepAlpha) {
-    const SIG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const SIG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+
+  // Reads the chunks. Throws "incomplete" while the file is still being written.
+  function readChunks(b) {
     if (b.length < 8 || !b.slice(0, 8).equals(SIG)) throw new Error('incomplete');
     let pos = 8, ihdr = null, done = false;
     const idat = [], keep = [];
@@ -49,11 +50,16 @@
       pos += 12 + len;
     }
     if (!ihdr || !done) throw new Error('incomplete');
+    return { ihdr, idat, keep };
+  }
+
+  // Unpacks 8/16-bit, non-interlaced pixels: { w, h, depth, ctype, ch, bps, bpp, stride, px }
+  function decodePixels(ihdr, idat, zlib) {
     const w = ihdr.readUInt32BE(0), h = ihdr.readUInt32BE(4);
     const depth = ihdr[8], ctype = ihdr[9], interlace = ihdr[12];
-    if (ctype !== 6 && ctype !== 4) return { same: true };
-    if (interlace !== 0 || (depth !== 8 && depth !== 16)) throw new Error('unsupported PNG');
-    const ch = ctype === 6 ? 4 : 2, bps = depth / 8, bpp = ch * bps, stride = w * bpp;
+    const ch = { 0: 1, 2: 3, 4: 2, 6: 4 }[ctype];
+    if (!ch || interlace !== 0 || (depth !== 8 && depth !== 16)) throw new Error('unsupported PNG');
+    const bps = depth / 8, bpp = ch * bps, stride = w * bpp;
     const raw = zlib.inflateSync(Buffer.concat(idat));
     if (raw.length < h * (stride + 1)) throw new Error('incomplete');
 
@@ -78,6 +84,45 @@
         px[dst + x] = (v + p) & 255;
       }
     }
+    return { w, h, depth, ctype, ch, bps, bpp, stride, px };
+  }
+
+  // Box around every pixel with alpha > 0: { w, h, box: [x0, y0, x1, y1] }
+  // (x1, y1 exclusive), box null if nothing shows. No alpha channel = all of it.
+  function alphaBox(b, zlib) {
+    const c = readChunks(b);
+    const d = decodePixels(c.ihdr, c.idat, zlib);
+    const { w, h, px, bpp, bps, stride } = d;
+    if (d.ctype !== 6 && d.ctype !== 4) return { w, h, box: [0, 0, w, h] };
+    const ao = (d.ch - 1) * bps;
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let y = 0; y < h; y++) {
+      const row = y * stride;
+      let first = -1, last = -1;
+      for (let x = 0; x < w; x++) {
+        const o = row + x * bpp + ao;
+        if (px[o] || (bps === 2 && px[o + 1])) { first = x; break; }
+      }
+      if (first < 0) continue;
+      for (let x = w - 1; x >= first; x--) {
+        const o = row + x * bpp + ao;
+        if (px[o] || (bps === 2 && px[o + 1])) { last = x; break; }
+      }
+      if (first < x0) x0 = first;
+      if (last > x1) x1 = last;
+      if (y < y0) y0 = y;
+      y1 = y;
+    }
+    return { w, h, box: x1 < 0 ? null : [x0, y0, x1 + 1, y1 + 1] };
+  }
+
+  // Returns { buf } with the new file, { same: true } if nothing needs to
+  // change, or throws "incomplete" if the file is still being written.
+  function fixBuffer(b, bg, zlib, keepAlpha) {
+    const { ihdr, idat, keep } = readChunks(b);
+    const ctype0 = ihdr[9];
+    if (ctype0 !== 6 && ctype0 !== 4) return { same: true };
+    const { w, h, depth, ctype, ch, bps, bpp, stride, px } = decodePixels(ihdr, idat, zlib);
 
     const max = depth === 16 ? 65535 : 255;
     const oc = ch - 1;
@@ -175,7 +220,26 @@
     } catch (e) { cb(String(e && e.message || e)); }
   }
 
-  const api = { fixBuffer, fixFile, crc32 };
+  // alphaBox for a file, trying again while After Effects is still writing it
+  // (renders are queued, so a file may take a while to appear).
+  function alphaBoxFile(path, fs, zlib, cb, tries) {
+    tries = tries || 0;
+    let r;
+    try {
+      r = alphaBox(fs.readFileSync(path), zlib);
+    } catch (e) {
+      const msg = String(e && e.message || e);
+      if ((msg === 'incomplete' || /ENOENT|EBUSY|EPERM|unexpected end|invalid/i.test(msg)) && tries < 600) {
+        setTimeout(() => alphaBoxFile(path, fs, zlib, cb, tries + 1), 200);
+        return;
+      }
+      cb(msg);
+      return;
+    }
+    cb(null, r);
+  }
+
+  const api = { fixBuffer, fixFile, crc32, alphaBox, alphaBoxFile };
   if (typeof window !== 'undefined') window.qtpPngFlat = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(this);

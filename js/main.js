@@ -683,9 +683,62 @@ window.addEventListener("DOMContentLoaded", () => {
   });
 
   // ── Project / Comp extras ─────────────────────────────────────────────────
-  [["Trim Comp", "trimComp()"], ["Crop Comp", "cropCompToContent()"], ["Precompose Each", "precomposeEach()"]].forEach(([label, jsx]) => {
+  [["Trim Comp", "trimComp()"], ["Precompose Each", "precomposeEach()"]].forEach(([label, jsx]) => {
     document.querySelector(`[aria-label="${label}"]`)?.addEventListener("click", () => {
       cs.evalScript(jsx, (res) => showResult(res));
+    });
+  });
+
+  // Crop Comp: AE renders sample frames to temporary PNGs, the panel finds the
+  // pixels that show (alpha > 0) and AE then crops to them. Alt+click: only the
+  // current frame instead of frames across the whole comp.
+  let cropBusy = false;
+  document.querySelector('[aria-label="Crop Comp"]')?.addEventListener("click", (e) => {
+    if (cropBusy) return;
+    cropBusy = true;
+    const done = (r) => { cropBusy = false; showResult(r); };
+    showToast("Rendering frames…", "ok", 120000);
+    cs.evalScript(`qtpCropPrepare(${e.altKey ? 1 : 0})`, (res) => {
+      if (!res || res.charAt(0) !== "{") { done(res); return; }
+      let job, fs, zlib;
+      try {
+        job = JSON.parse(res);
+        fs = cep_node['require']('fs');
+        zlib = cep_node['require']('zlib');
+      } catch (err) { done("ERR:Could not read the rendered frames"); return; }
+      const files = [];
+      job.targets.forEach((t) => t.files.forEach((f) => files.push(f)));
+      const cleanup = () => {
+        files.forEach((f) => { try { fs.unlinkSync(f); } catch (err) {} });
+        try { fs.rmdirSync(job.folder); } catch (err) {}
+      };
+      const spec = [];
+      let ti = 0, read = 0;
+      const nextTarget = () => {
+        if (ti >= job.targets.length) {
+          cleanup();
+          cs.evalScript(`qtpCropApply("${jsxStr(spec.join(";"))}", "${jsxStr(job.skipped)}", 0)`, done);
+          return;
+        }
+        const t = job.targets[ti++];
+        let box = null, fi = 0;
+        const nextFile = () => {
+          if (fi >= t.files.length) { spec.push(t.id + "," + (box ? box.join(",") : "none")); nextTarget(); return; }
+          window.qtpPngFlat.alphaBoxFile(t.files[fi++], fs, zlib, (err, r) => {
+            if (err) { cleanup(); done("ERR:Could not read a rendered frame (" + err + ")"); return; }
+            showToast(`Reading frames… ${++read} / ${files.length}`, "ok", 120000);
+            if (r.box) {
+              // PNG pixels -> comp pixels (lower resolution renders are smaller)
+              const sx = t.w / r.w, sy = t.h / r.h;
+              const b = [r.box[0] * sx, r.box[1] * sy, r.box[2] * sx, r.box[3] * sy];
+              box = box ? [Math.min(box[0], b[0]), Math.min(box[1], b[1]), Math.max(box[2], b[2]), Math.max(box[3], b[3])] : b;
+            }
+            nextFile();
+          });
+        };
+        nextFile();
+      };
+      nextTarget();
     });
   });
 
