@@ -5379,21 +5379,35 @@ function ensureBezier(prop, keyIndex) {
 }
 
 // --- Apply Influence ---
+// Ease In / Out / Both sliders: the side that is set becomes an ease (Bezier,
+// speed 0) with the slider value as influence, like Easy Ease with your own
+// amount. The other side of the key stays as it is. The key is made Bezier
+// first: AE ignores ease set on a linear side.
 function applyInfluence(side, val, affectAll) {
+    var inf = Math.max(0.1, Math.min(100, Number(val) || 0));
+    var doIn = side === "in" || side === "both", doOut = side === "out" || side === "both";
+    var B = KeyframeInterpolationType.BEZIER;
     app.beginUndoGroup("Set Influence (" + side + ")");
-    var targets = getTargets(affectAll);
-    for (var i = 0; i < targets.length; i++) {
-        var p = targets[i].prop, k = targets[i].key;
-        var inArr = p.keyInTemporalEase(k);
-        var outArr = p.keyOutTemporalEase(k);
-        for (var d = 0; d < inArr.length; d++) {
-            if (side === "in" || side === "both") inArr[d].influence = val;
-            if (side === "out" || side === "both") outArr[d].influence = val;
+    try {
+        var targets = getTargets(affectAll);
+        for (var i = 0; i < targets.length; i++) {
+            var p = targets[i].prop, k = targets[i].key;
+            try {
+                if (!p.isInterpolationTypeValid(B)) continue;
+                p.setInterpolationTypeAtKey(k, doIn ? B : p.keyInInterpolationType(k), doOut ? B : p.keyOutInterpolationType(k));
+                try { p.setTemporalAutoBezierAtKey(k, false); } catch (e1) {}
+                try { p.setTemporalContinuousAtKey(k, false); } catch (e2) {}
+                var inArr = p.keyInTemporalEase(k), outArr = p.keyOutTemporalEase(k);
+                for (var d = 0; d < inArr.length; d++) {
+                    if (doIn) inArr[d] = new KeyframeEase(0, inf);
+                    if (doOut) outArr[d] = new KeyframeEase(0, inf);
+                }
+                p.setTemporalEaseAtKey(k, inArr, outArr);
+            } catch (e3) {}
         }
-        p.setTemporalEaseAtKey(k, inArr, outArr);
-        ensureBezier(p, k);
+    } finally {
+        app.endUndoGroup();
     }
-    app.endUndoGroup();
 }
 
 function applyInfluenceIn(v, affectAll) {
@@ -5412,6 +5426,7 @@ function applySpeed(speedVal, affectAll) {
     var targets = getTargets(affectAll);
     for (var i = 0; i < targets.length; i++) {
         var p = targets[i].prop, k = targets[i].key;
+        ensureBezier(p, k); // Bezier first, AE ignores ease set on a linear key
         var inArr = p.keyInTemporalEase(k);
         var outArr = p.keyOutTemporalEase(k);
         for (var d = 0; d < inArr.length; d++) {
@@ -5419,7 +5434,6 @@ function applySpeed(speedVal, affectAll) {
             outArr[d].speed = speedVal;
         }
         p.setTemporalEaseAtKey(k, inArr, outArr);
-        ensureBezier(p, k);
     }
     app.endUndoGroup();
 }
