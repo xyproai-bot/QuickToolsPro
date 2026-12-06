@@ -9286,6 +9286,297 @@ function trimComp() {
 }
 
 // ============================================================
+// Crop Comp
+// Shrinks the open comp to the area its visible layers cover over the
+// whole comp duration, then moves the layers back so nothing moves on
+// screen. Bounds come from sourceRectAtTime and each layer's 2D
+// transform (with its parents); effects that spill outside a layer
+// (glow, shadow) are not counted. Never makes the comp bigger. Width
+// and height end up even where the old frame leaves room.
+// In comps that use this comp, the layer's anchor point (and its masks,
+// effect points and child layers) moves by the same amount, so those
+// comps look the same. 3D layers and expressions that use the comp size
+// only get a warning.
+// ============================================================
+function _qtpCropTf(L) {
+    var tg = L.property("ADBE Transform Group");
+    var pos = tg.property("ADBE Position"), sep = false;
+    try { sep = pos.dimensionsSeparated; } catch (e) {}
+    return {
+        pos: sep ? null : pos,
+        px: sep ? tg.property("ADBE Position_0") : null,
+        py: sep ? tg.property("ADBE Position_1") : null,
+        anc: tg.property("ADBE Anchor Point"),
+        sc: tg.property("ADBE Scale"),
+        rot: tg.property("ADBE Rotate Z")
+    };
+}
+
+function _qtpCropMoves(p) {
+    try { return !!p && (p.numKeys > 0 || (p.expressionEnabled && p.expression !== "")); } catch (e) { return false; }
+}
+
+// key times of every transform property of L and its parents
+function _qtpCropChain(L) {
+    var moves = false, keys = [], guard = 0;
+    for (var X = L; X && guard < 50; X = X.parent, guard++) {
+        var tf = _qtpCropTf(X), list = [tf.pos, tf.px, tf.py, tf.anc, tf.sc, tf.rot];
+        for (var i = 0; i < list.length; i++) {
+            var p = list[i];
+            if (!_qtpCropMoves(p)) continue;
+            moves = true;
+            for (var k = 1; k <= p.numKeys; k++) keys.push(p.keyTime(k));
+        }
+    }
+    return { moves: moves, keys: keys };
+}
+
+function _qtpMatMul(A, B) {
+    return [A[0] * B[0] + A[2] * B[1], A[1] * B[0] + A[3] * B[1],
+            A[0] * B[2] + A[2] * B[3], A[1] * B[2] + A[3] * B[3],
+            A[0] * B[4] + A[2] * B[5] + A[4], A[1] * B[4] + A[3] * B[5] + A[5]];
+}
+
+// Layer space -> comp space at time t, as [a, b, c, d, e, f]:
+// x' = a*x + c*y + e, y' = b*x + d*y + f. 3D layers use only x, y and Z rotation.
+function _qtpCropMat(L, t, depth) {
+    var tf = _qtpCropTf(L);
+    var pv = tf.pos ? tf.pos.valueAtTime(t, false) : [tf.px.valueAtTime(t, false), tf.py.valueAtTime(t, false)];
+    var av = tf.anc ? tf.anc.valueAtTime(t, false) : [0, 0];
+    var sv = tf.sc ? tf.sc.valueAtTime(t, false) : [100, 100];
+    var r = tf.rot ? tf.rot.valueAtTime(t, false) * Math.PI / 180 : 0;
+    var sx = sv[0] / 100, sy = sv[1] / 100, cs = Math.cos(r), sn = Math.sin(r);
+    var a = cs * sx, b = sn * sx, c = -sn * sy, d = cs * sy;
+    var m = [a, b, c, d, pv[0] - (a * av[0] + c * av[1]), pv[1] - (b * av[0] + d * av[1])];
+    if (L.parent && depth < 50) m = _qtpMatMul(_qtpCropMat(L.parent, t, depth + 1), m);
+    return m;
+}
+
+// Text and shape layers are not "instanceof AVLayer" (AE 2027), so test them too.
+function _qtpCropCounts(L, solo) {
+    if (!((L instanceof AVLayer) || (L instanceof TextLayer) || (L instanceof ShapeLayer))) return false;
+    if (!L.enabled || !L.hasVideo || L.guideLayer || L.adjustmentLayer || L.nullLayer) return false;
+    if (solo && !L.solo) return false;
+    return !_qtpIsAudioRef(L);
+}
+
+// Expressions in comp that read its width or height
+function _qtpCropSizeExprs(comp) {
+    var esc = comp.name.replace(/[.*+?^${}()|[\]\\]/g, function (ch) { return "\\" + ch; });
+    var re = new RegExp("thisComp\\s*\\.\\s*(width|height)|comp\\(\\s*[\"']" + esc + "[\"']\\s*\\)\\s*\\.\\s*(width|height)");
+    var n = 0;
+    function walk(g, depth) {
+        if (depth > 12) return;
+        for (var i = 1; i <= g.numProperties; i++) {
+            var p = g.property(i);
+            if (!p) continue;
+            if (p.propertyType === PropertyType.PROPERTY) {
+                try { if (p.canSetExpression && p.expressionEnabled && re.test(p.expression)) n++; } catch (e) {}
+            } else {
+                walk(p, depth + 1);
+            }
+        }
+    }
+    for (var l = 1; l <= comp.numLayers; l++) walk(comp.layer(l), 0);
+    return n;
+}
+
+// Values are saved before the resize and written back moved afterwards:
+// when a comp changes size, AE itself rescales the anchor point, masks and
+// effect points of the layers that use it, so shifting the live values
+// would add to AE's change. kind: "pt" point, "x" / "y" one number, "shape" mask.
+function _qtpSnapProp(p, kind, list) {
+    if (!p) return;
+    var s = { p: p, kind: kind, keys: [], value: null };
+    if (p.numKeys > 0) {
+        for (var k = 1; k <= p.numKeys; k++) s.keys.push(p.keyValue(k));
+    } else {
+        s.value = p.valueAtTime(0, true);
+    }
+    list.push(s);
+}
+
+function _qtpMovedValue(v, kind, dx, dy) {
+    if (kind === "x") return v + dx;
+    if (kind === "y") return v + dy;
+    if (kind === "shape") {
+        var vs = v.vertices;
+        for (var i = 0; i < vs.length; i++) vs[i] = [vs[i][0] + dx, vs[i][1] + dy];
+        v.vertices = vs;
+        return v;
+    }
+    var o = v.slice(0);
+    o[0] += dx;
+    o[1] += dy;
+    return o;
+}
+
+function _qtpPutBack(s, dx, dy) {
+    if (s.keys.length > 0) {
+        for (var k = 0; k < s.keys.length; k++) s.p.setValueAtKey(k + 1, _qtpMovedValue(s.keys[k], s.kind, dx, dy));
+    } else {
+        s.p.setValue(_qtpMovedValue(s.value, s.kind, dx, dy));
+    }
+}
+
+// Position (and point of interest for cameras and lights)
+function _qtpSnapLayerPos(L, list) {
+    var tf = _qtpCropTf(L);
+    if (tf.pos) _qtpSnapProp(tf.pos, "pt", list);
+    else { _qtpSnapProp(tf.px, "x", list); _qtpSnapProp(tf.py, "y", list); }
+    if ((L instanceof CameraLayer) || (L instanceof LightLayer)) {
+        try { _qtpSnapProp(tf.anc, "pt", list); } catch (e) {}
+    }
+}
+
+function _qtpSnapEffectPoints(g, list, depth) {
+    if (depth > 12) return;
+    for (var i = 1; i <= g.numProperties; i++) {
+        var p = g.property(i);
+        if (!p) continue;
+        if (p.propertyType === PropertyType.PROPERTY) {
+            var t = p.propertyValueType;
+            if (t === PropertyValueType.TwoD_SPATIAL || t === PropertyValueType.ThreeD_SPATIAL) _qtpSnapProp(p, "pt", list);
+        } else {
+            _qtpSnapEffectPoints(p, list, depth + 1);
+        }
+    }
+}
+
+// Everything to put back for a layer X whose source is the cropped comp:
+// its anchor point, masks and effect points (X's layer space is the cropped
+// comp) and the position of its child layers. Null if the anchor point has
+// an expression.
+function _qtpSnapUser(X) {
+    var tf = _qtpCropTf(X);
+    if (!tf.anc || (tf.anc.expressionEnabled && tf.anc.expression !== "")) return null;
+    var C = X.containingComp, layers = [X], snaps = [];
+    _qtpSnapProp(tf.anc, "pt", snaps);
+    var masks = X.property("ADBE Mask Parade");
+    if (masks) {
+        for (var m = 1; m <= masks.numProperties; m++) _qtpSnapProp(masks.property(m).property("ADBE Mask Shape"), "shape", snaps);
+    }
+    var fx = X.property("ADBE Effect Parade");
+    if (fx) _qtpSnapEffectPoints(fx, snaps, 0);
+    for (var i = 1; i <= C.numLayers; i++) {
+        var K = C.layer(i);
+        if (K.parent && K.parent.index === X.index) { layers.push(K); _qtpSnapLayerPos(K, snaps); }
+    }
+    return { layers: layers, snaps: snaps, comp: C };
+}
+
+// Writes a job's saved values back moved by dx, dy (locked layers included).
+function _qtpPutBackJob(job, dx, dy) {
+    var locks = [];
+    for (var u = 0; u < job.layers.length; u++) { locks.push(job.layers[u].locked); job.layers[u].locked = false; }
+    try {
+        for (var s = 0; s < job.snaps.length; s++) _qtpPutBack(job.snaps[s], dx, dy);
+    } finally {
+        for (var r = 0; r < job.layers.length; r++) job.layers[r].locked = locks[r];
+    }
+}
+
+function cropCompToContent() {
+    var comp = app.project.activeItem;
+    if (!(comp instanceof CompItem)) return "ERR:Open a composition first.";
+    var W = comp.width, H = comp.height, fd = comp.frameDuration, dur = comp.duration;
+    var solo = false, threeD = 0, l;
+    for (l = 1; l <= comp.numLayers; l++) if (comp.layer(l).solo) solo = true;
+
+    // 1) bounds of every visible layer over the whole comp
+    var minX = 1e12, minY = 1e12, maxX = -1e12, maxY = -1e12, found = false;
+    for (l = 1; l <= comp.numLayers; l++) {
+        var L = comp.layer(l);
+        if (!_qtpCropCounts(L, solo)) continue;
+        var t0 = Math.max(0, L.inPoint), t1 = Math.min(dur, L.outPoint);
+        if (t1 <= t0) continue;
+        if (L.threeDLayer) threeD++;
+        var chain = _qtpCropChain(L);
+        var shapeLike = (L instanceof TextLayer) || (L instanceof ShapeLayer);
+        var times = [t0];
+        if (chain.moves || shapeLike) {
+            var n = Math.ceil((t1 - t0) / fd), step = Math.max(1, n / 300);
+            for (var f = step; f < n; f += step) times.push(t0 + Math.floor(f) * fd);
+            for (var k = 0; k < chain.keys.length; k++) {
+                if (chain.keys[k] > t0 && chain.keys[k] < t1) times.push(chain.keys[k]);
+            }
+        }
+        for (var s = 0; s < times.length; s++) {
+            var t = times[s], r;
+            try { r = L.sourceRectAtTime(t, true); } catch (e1) { continue; }
+            if (!r || r.width <= 0 || r.height <= 0) continue;
+            var M = _qtpCropMat(L, t, 0);
+            var xs = [r.left, r.left + r.width], ys = [r.top, r.top + r.height];
+            for (var a = 0; a < 2; a++) {
+                for (var b = 0; b < 2; b++) {
+                    var X = M[0] * xs[a] + M[2] * ys[b] + M[4], Y = M[1] * xs[a] + M[3] * ys[b] + M[5];
+                    if (X < minX) minX = X;
+                    if (X > maxX) maxX = X;
+                    if (Y < minY) minY = Y;
+                    if (Y > maxY) maxY = Y;
+                    found = true;
+                }
+            }
+        }
+    }
+    if (!found) return "ERR:No visible layers to crop to.";
+
+    // 2) new frame inside the old one, whole pixels, even size where there is room
+    var x0 = Math.max(0, Math.floor(minX + 1e-6)), y0 = Math.max(0, Math.floor(minY + 1e-6));
+    var x1 = Math.min(W, Math.ceil(maxX - 1e-6)), y1 = Math.min(H, Math.ceil(maxY - 1e-6));
+    if (x1 <= x0 || y1 <= y0) return "ERR:The visible layers are all outside the comp.";
+    function fit(lo, hi, max) {
+        while (hi - lo < 4 && (lo > 0 || hi < max)) { if (hi < max) hi++; else lo--; }
+        if ((hi - lo) % 2 === 1 && hi - lo < max) { if (hi < max) hi++; else lo--; }
+        return [lo, hi];
+    }
+    var fx = fit(x0, x1, W), fy = fit(y0, y1, H);
+    x0 = fx[0]; x1 = fx[1]; y0 = fy[0]; y1 = fy[1];
+    var nw = x1 - x0, nh = y1 - y0;
+    if (nw === W && nh === H) return "Comp already fits its content (" + W + " x " + H + ")";
+
+    // 3) save what has to move, resize, then write it back moved
+    var sizeExprs = _qtpCropSizeExprs(comp), jobs = [], notFixed = 0, parents = {}, nParents = 0;
+    var own = { layers: [], snaps: [] };
+    for (l = 1; l <= comp.numLayers; l++) {
+        if (comp.layer(l).parent) continue;
+        own.layers.push(comp.layer(l));
+        _qtpSnapLayerPos(comp.layer(l), own.snaps);
+    }
+    var used = comp.usedIn;
+    for (var u = 0; u < used.length; u++) {
+        for (var j = 1; j <= used[u].numLayers; j++) {
+            var Y2 = used[u].layer(j);
+            if (!Y2.source || Y2.source.id !== comp.id) continue;
+            var job = null;
+            try { job = _qtpSnapUser(Y2); } catch (e2) { job = null; }
+            if (job) jobs.push(job); else notFixed++;
+        }
+    }
+    app.beginUndoGroup("QTP Crop Comp");
+    try {
+        comp.width = nw;
+        comp.height = nh;
+        _qtpPutBackJob(own, -x0, -y0);
+        for (var q = 0; q < jobs.length; q++) {
+            _qtpPutBackJob(jobs[q], -x0, -y0);
+            if (!parents[jobs[q].comp.id]) { parents[jobs[q].comp.id] = true; nParents++; }
+        }
+    } finally {
+        app.endUndoGroup();
+    }
+
+    var msg = "Cropped to " + nw + " x " + nh + " (was " + W + " x " + H + ")";
+    if (nParents > 0) msg += ", kept in place in " + nParents + " comp(s) that use it";
+    var warn = [];
+    if (threeD > 0) warn.push(threeD + " 3D layer(s) may look different (perspective follows the comp size), check them");
+    if (sizeExprs > 0) warn.push(sizeExprs + " expression(s) use the comp size and may move");
+    if (notFixed > 0) warn.push(notFixed + " layer(s) in other comps have an anchor point expression and may move");
+    if (warn.length > 0) return "WARN:" + msg + ". " + warn.join(". ") + ".";
+    return msg;
+}
+
+// ============================================================
 // Precompose Each
 // Wraps every selected layer in its own precomp named "Pre-<layer>".
 // The new precomp layer keeps the original layer's in/out points.

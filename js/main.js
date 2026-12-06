@@ -683,7 +683,7 @@ window.addEventListener("DOMContentLoaded", () => {
   });
 
   // ── Project / Comp extras ─────────────────────────────────────────────────
-  [["Trim Comp", "trimComp()"], ["Precompose Each", "precomposeEach()"]].forEach(([label, jsx]) => {
+  [["Trim Comp", "trimComp()"], ["Crop Comp", "cropCompToContent()"], ["Precompose Each", "precomposeEach()"]].forEach(([label, jsx]) => {
     document.querySelector(`[aria-label="${label}"]`)?.addEventListener("click", () => {
       cs.evalScript(jsx, (res) => showResult(res));
     });
