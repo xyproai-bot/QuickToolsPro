@@ -16,8 +16,13 @@
 
     <header class="qtp-head">
       <span class="qtp-title">Quick Tools Pro</span>
-      <button class="head-btn" id="toggle-names" aria-label="Show Names"
-        data-tooltip-info="Show or hide the name under each tool">Aa</button>
+      <div class="head-tools">
+        <button class="head-btn" id="font-down" aria-label="Smaller Text" data-tooltip-info="Smaller text">A−</button>
+        <button class="head-btn" id="font-up" aria-label="Larger Text" data-tooltip-info="Larger text">A+</button>
+        <button class="head-btn" id="layout-reset" aria-label="Reset Layout" data-tooltip-info="Put the cards back in the original order and text size">↺</button>
+        <button class="head-btn" id="toggle-names" aria-label="Show Names"
+          data-tooltip-info="Show or hide the name under each tool">Aa</button>
+      </div>
     </header>
 
     <div class="qtp-scroll">
@@ -262,13 +267,18 @@
             <input type="number" id="cs-dur" class="num wide" value="300" min="0" step="any" aria-label="Duration" />
           </div>
         </div>
+        <div class="seg cs-fit" role="radiogroup" aria-label="Layers after resize">
+          <label title="Layers keep their size and stay centred in the new frame"><input type="radio" name="cs-fit" value="none" checked /><span>Original</span></label>
+          <label title="Scale all layers together so the old frame fits inside the new one"><input type="radio" name="cs-fit" value="fit" /><span>Fit</span></label>
+          <label title="Scale all layers together so the old frame covers the new one"><input type="radio" name="cs-fit" value="fill" /><span>Fill</span></label>
+        </div>
         <div class="comp-foot">
           <div class="seg" role="radiogroup" aria-label="Duration unit">
             <label title="Duration in frames"><input type="radio" name="cs-unit" value="frames" checked /><span><img src="./icons/img/seg_frames.svg" alt="" /></span></label>
             <label title="Duration in seconds"><input type="radio" name="cs-unit" value="seconds" /><span><img src="./icons/img/seg_seconds.svg" alt="" /></span></label>
           </div>
           <button class="tool-btn primary" id="cs-apply" aria-label="Apply"
-            data-tooltip-info="Change only the ticked settings on the comps selected in the Project panel (or the open comp). Layers are not moved."><img src="./icons/img/btn_check.svg" alt="" /></button>
+            data-tooltip-info="Change only the ticked settings on the comps selected in the Project panel (or the open comp). When the size changes, layers follow Original / Fit / Fill."><img src="./icons/img/btn_check.svg" alt="" /></button>
         </div>
       </section>
 
@@ -374,6 +384,7 @@
   </div>
 
   <script src="./client/uiHelper.js"></script>
+  <script src="./client/layout.js"></script>
   <script src="./js/CSInterface.js"></script>
   <script src="./client/pngflat.js"></script>
   <script src="./js/main.js"></script>

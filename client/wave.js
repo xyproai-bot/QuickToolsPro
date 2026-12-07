@@ -183,6 +183,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   reloadBtn && reloadBtn.addEventListener('click', (e) => { e.stopPropagation(); compId = null; poll(); });
   window.addEventListener('resize', () => { peaksKey = ''; draw(); });
+  window.addEventListener('qtp-layout', () => { peaksKey = ''; draw(); });
   new MutationObserver(() => { if (isOpen()) { peaksKey = ''; setTimeout(() => { draw(); poll(); }, 0); } }).observe(card, { attributes: true, attributeFilter: ['class'] });
 
   // ---- scrub / zoom / pan -------------------------------------------

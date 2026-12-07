@@ -9105,12 +9105,76 @@ function removeLoopKeys() {
 
 // ============================================================
 // Comp Setter
-// setCompSettings(width, height, fps, duration, unit)
+// setCompSettings(width, height, fps, duration, unit, fit)
 //   Any value < 0 means "leave as is". unit: "frames" | "seconds".
+//   fit (only used when the size changes):
+//     "none" = layers keep their size, kept centred in the new frame
+//     "fit"  = all layers scaled together so the old frame fits inside
+//     "fill" = all layers scaled together so the old frame covers it
 //   Applies to the comps selected in the Project panel; if none are
-//   selected, to the active comp. Layers are not moved or resized.
+//   selected, to the active comp.
 // ============================================================
-function setCompSettings(width, height, fps, duration, unit) {
+function _qtpMapProp(prop, fn, tanScale) {
+    if (prop.numKeys > 0) {
+        for (var k = 1; k <= prop.numKeys; k++) {
+            prop.setValueAtKey(k, fn(prop.keyValue(k)));
+            if (tanScale !== 1 && prop.isSpatial) {
+                try {
+                    var ti = prop.keyInSpatialTangent(k), to = prop.keyOutSpatialTangent(k);
+                    for (var a = 0; a < ti.length; a++) { ti[a] *= tanScale; to[a] *= tanScale; }
+                    prop.setSpatialTangentsAtKey(k, ti, to);
+                } catch (e) {}
+            }
+        }
+    } else {
+        prop.setValue(fn(prop.value));
+    }
+    return (prop.expressionEnabled && prop.expression !== "") ? 1 : 0;
+}
+
+// Move / scale every layer without a parent from the old frame to the new one.
+// Returns {expr: n, cam: n} for the notes.
+function _qtpReframe(comp, ow, oh, nw, nh, s) {
+    var ocx = ow / 2, ocy = oh / 2, ncx = nw / 2, ncy = nh / 2, out = { expr: 0, cam: 0 };
+    for (var i = 1; i <= comp.numLayers; i++) {
+        var L = comp.layer(i);
+        if (L.parent) continue;
+        var wasLocked = L.locked;
+        if (wasLocked) L.locked = false;
+        try {
+            var isCam = (L instanceof CameraLayer) || (L instanceof LightLayer);
+            var ls = isCam ? 1 : s;
+            if (isCam && s !== 1) out.cam++;
+            var T = L.property("ADBE Transform Group");
+            var mx = function (x) { return ncx + (x - ocx) * ls; };
+            var my = function (y) { return ncy + (y - ocy) * ls; };
+            var pos = T.property("ADBE Position");
+            if (pos.dimensionsSeparated) {
+                out.expr += _qtpMapProp(T.property("ADBE Position_0"), mx, 1);
+                out.expr += _qtpMapProp(T.property("ADBE Position_1"), my, 1);
+            } else {
+                out.expr += _qtpMapProp(pos, function (v) {
+                    var r = [mx(v[0]), my(v[1])]; if (v.length > 2) r.push(v[2]); return r;
+                }, ls);
+            }
+            if (isCam) {
+                var poi = T.property("ADBE Anchor Point");
+                if (poi && L instanceof CameraLayer) {
+                    try { _qtpMapProp(poi, function (v) { var r = [mx(v[0]), my(v[1])]; if (v.length > 2) r.push(v[2]); return r; }, 1); } catch (e) {}
+                }
+            } else if (ls !== 1) {
+                out.expr += _qtpMapProp(T.property("ADBE Scale"), function (v) {
+                    var r = []; for (var a = 0; a < v.length; a++) r.push(v[a] * ls); return r;
+                }, 1);
+            }
+        } finally {
+            if (wasLocked) L.locked = true;
+        }
+    }
+    return out;
+}
+
+function setCompSettings(width, height, fps, duration, unit, fit) {
     var comps = [];
     var sel = app.project.selection;
     for (var i = 0; i < sel.length; i++) if (sel[i] instanceof CompItem) comps.push(sel[i]);
@@ -9122,13 +9186,15 @@ function setCompSettings(width, height, fps, duration, unit) {
     if (fps >= 0 && (fps < 1 || fps > 999)) return "ERR:Frame rate must be 1 to 999.";
     if (duration >= 0 && duration <= 0) return "ERR:Duration must be more than 0.";
     if (width < 0 && height < 0 && fps < 0 && duration < 0) return "ERR:Tick at least one setting.";
+    if (fit !== "fit" && fit !== "fill") fit = "none";
 
-    var errors = 0;
+    var errors = 0, expr = 0, cam = 0;
     app.beginUndoGroup("QTP Comp Setter");
     try {
         for (var c = 0; c < comps.length; c++) {
             var comp = comps[c];
             try {
+                var ow = comp.width, oh = comp.height;
                 if (width >= 0)  comp.width  = Math.round(width);
                 if (height >= 0) comp.height = Math.round(height);
                 if (fps >= 0)    comp.frameRate = fps;
@@ -9136,13 +9202,25 @@ function setCompSettings(width, height, fps, duration, unit) {
                     var secs = (unit === "seconds") ? duration : duration / comp.frameRate;
                     comp.duration = secs;
                 }
+                var nw = comp.width, nh = comp.height;
+                if (nw !== ow || nh !== oh) {
+                    var s = 1;
+                    if (fit === "fit")  s = Math.min(nw / ow, nh / oh);
+                    if (fit === "fill") s = Math.max(nw / ow, nh / oh);
+                    var r = _qtpReframe(comp, ow, oh, nw, nh, s);
+                    expr += r.expr; cam += r.cam;
+                }
             } catch (e) { errors++; }
         }
     } finally {
         app.endUndoGroup();
     }
     var msg = "Updated " + (comps.length - errors) + " comp(s)";
-    if (errors > 0) return "WARN:" + msg + ", " + errors + " failed";
+    var notes = [];
+    if (expr > 0) notes.push(expr + " property(s) have expressions and may not follow");
+    if (cam > 0) notes.push(cam + " camera/light(s) were only moved, not scaled");
+    if (errors > 0) notes.push(errors + " failed");
+    if (notes.length) return "WARN:" + msg + ". " + notes.join("; ");
     return msg;
 }
 

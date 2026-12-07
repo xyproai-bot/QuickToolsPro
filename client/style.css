@@ -15,7 +15,7 @@
 
 * { box-sizing: border-box; -webkit-font-smoothing: antialiased; }
 html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: var(--bg); overflow: hidden; }
-body { font-family: var(--font); font-size: 11px; color: var(--text); user-select: none; }
+body { font-family: var(--font); font-size: calc(11px * var(--fs, 1)); color: var(--text); user-select: none; }
 h3, p { margin: 0; }
 button { font-family: inherit; color: inherit; }
 button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px solid var(--mainColor); outline-offset: 1px; }
@@ -27,11 +27,11 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
   display: flex; align-items: center; justify-content: space-between;
   padding: 6px 8px 0 10px; flex-shrink: 0;
 }
-.qtp-title { font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: 0.2px; }
+.qtp-title { font-size: calc(12px * var(--fs, 1)); font-weight: 600; color: var(--muted); letter-spacing: 0.2px; }
 .head-btn {
   height: 20px; min-width: 24px; padding: 0 5px;
   background: transparent; border: 1px solid transparent; border-radius: 4px;
-  color: var(--muted); font-size: 11px; cursor: pointer;
+  color: var(--muted); font-size: calc(11px * var(--fs, 1)); cursor: pointer;
 }
 .head-btn:hover { border-color: var(--card-border); color: var(--text); }
 .qtp.show-names .head-btn { color: var(--mainColor); border-color: var(--mainColor); }
@@ -40,62 +40,24 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 .qtp-scroll::-webkit-scrollbar { width: 6px; }
 .qtp-scroll::-webkit-scrollbar-thumb { background: #3a3a3a; border-radius: 3px; }
 
-/* Cards are paired by content height so every row lines up.
-   2 columns (default) · 4 columns on wide panels · 1 column on very narrow ones */
-.qtp-grid {
-  display: grid; gap: 6px; padding: 6px; align-items: stretch;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-areas:
-    "ease    remap"
-    "anchor  wiggle"
-    "stagger loop"
-    "audio   snap"
-    "wave    wave"
-    "comp    comp"
-    "project project";
+/* Cards are placed by client/layout.js: as many columns as the panel width
+   allows (no upper limit), each card drops into the shortest column, in the
+   order the user dragged them into. Drag a card by its title to move it. */
+.qtp-grid { position: relative; display: block; padding: 6px; min-height: 40px; }
+.qtp-grid .card {
+  position: absolute; top: 0; left: 0; will-change: transform;
 }
-@media (min-width: 480px) {
-  .qtp-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-template-areas:
-      "ease    remap   loop"
-      "anchor  wiggle  stagger"
-      "anchor  wiggle  audio"
-      "comp    comp    snap"
-      "project project snap"
-      "wave    wave    wave";
-  }
+.qtp-grid.ready .card {
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, opacity 0.25s ease;
 }
-@media (min-width: 760px) {
-  .qtp-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    grid-template-areas:
-      "ease    anchor wiggle remap"
-      "stagger anchor wiggle loop"
-      "comp    comp    audio snap"
-      "project project audio snap"
-      "wave    wave    wave  wave";
-  }
+.qtp-grid.ready .card.dragging {
+  transition: box-shadow 0.2s ease, opacity 0.2s ease;
+  z-index: 50; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55); opacity: 0.96; border-color: #4a4a4a;
 }
-@media (max-width: 259px) {
-  .qtp-grid {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "ease" "anchor" "wiggle" "stagger" "remap" "loop" "audio" "snap" "wave" "comp" "project";
-  }
-}
-.card-ease    { grid-area: ease; }
-.card-anchor  { grid-area: anchor; }
-.card-wiggle  { grid-area: wiggle; }
-.card-stagger { grid-area: stagger; }
-.card-remap   { grid-area: remap; }
-.card-project { grid-area: project; }
-.card-loop    { grid-area: loop; }
-.card-comp    { grid-area: comp; }
-.card-audio   { grid-area: audio; }
-.card-snap    { grid-area: snap; }
-.card-wave    { grid-area: wave; }
+.qtp-grid .card.dragging .card-title { cursor: grabbing; }
+.head-tools { display: flex; gap: 2px; align-items: center; }
 .snap-name {
-  width: 100%; height: 22px; padding: 0 6px; font-size: 11px; color: var(--text);
+  width: 100%; height: 22px; padding: 0 6px; font-size: calc(11px * var(--fs, 1)); color: var(--text);
   background: var(--field); border: 1px solid var(--field-border); border-radius: 5px; outline: none; font-family: var(--font);
 }
 .snap-name:focus { border-color: var(--mainColor); }
@@ -124,7 +86,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 .card.collapsed { align-self: start; padding-bottom: 7px; }
 .card.collapsed > :not(.card-title) { display: none; }
 .card.collapsed .card-title::after { transform: rotate(-45deg); }
-.card-title { font-size: 10px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; }
+.card-title { font-size: calc(10px * var(--fs, 1)); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; }
 
 /* ── Icon tool buttons ─────────────────────────────────── */
 .tool-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
@@ -141,13 +103,13 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 /* Show names: buttons grow to fit a caption */
 .qtp.show-names .tool-btn { height: 40px; padding: 3px 2px 2px; gap: 2px; overflow: hidden; }
 .qtp.show-names .tool-btn::after {
-  content: attr(aria-label); font-size: 9px; line-height: 1; color: var(--muted); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  content: attr(aria-label); font-size: calc(9px * var(--fs, 1)); line-height: 1; color: var(--muted); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
 }
 
 /* ── Text buttons ──────────────────────────────────────── */
 .btn-pair { display: flex; gap: 4px; }
 .text-btn {
-  flex: 1; height: 24px; padding: 0 6px; font-size: 11px; cursor: pointer;
+  flex: 1; height: 24px; padding: 0 6px; font-size: calc(11px * var(--fs, 1)); cursor: pointer;
   background: var(--field); border: 1px solid var(--field-border); border-radius: 5px;
 }
 .text-btn:hover { border-color: var(--mainColor); }
@@ -157,7 +119,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 .wide-btn {
   width: 100%; height: 26px; display: flex; align-items: center; justify-content: center; gap: 6px;
   background: var(--field); border: 1px solid var(--mainColor); border-radius: 5px; cursor: pointer;
-  color: var(--mainColor); font-size: 11px; font-weight: 600; letter-spacing: 1px;
+  color: var(--mainColor); font-size: calc(11px * var(--fs, 1)); font-weight: 600; letter-spacing: 1px;
 }
 .wide-btn img { width: 16px; height: 16px; pointer-events: none; }
 .wide-btn:hover { background: var(--mainColor); color: #111; }
@@ -166,7 +128,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 
 /* ── Inputs ────────────────────────────────────────────── */
 .num {
-  width: 34px; height: 20px; padding: 0 3px; text-align: center; font-size: 11px; font-family: inherit;
+  width: 34px; height: 20px; padding: 0 3px; text-align: center; font-size: calc(11px * var(--fs, 1)); font-family: inherit;
   color: var(--text); background: var(--field); border: 1px solid var(--field-border); border-radius: 4px;
   -moz-appearance: textfield;
 }
@@ -174,7 +136,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 .num:focus { border-color: var(--mainColor); outline: none; }
 
 .sel {
-  width: 100%; height: 22px; padding: 0 6px; font-size: 11px; font-family: inherit; cursor: pointer;
+  width: 100%; height: 22px; padding: 0 6px; font-size: calc(11px * var(--fs, 1)); font-family: inherit; cursor: pointer;
   color: var(--text); background: var(--field); border: 1px solid var(--field-border); border-radius: 4px;
 }
 .sel:focus { border-color: var(--mainColor); outline: none; }
@@ -242,14 +204,14 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 .comp-foot .text-btn { flex: 0 0 auto; min-width: 72px; }
 
 /* ── Pop-up windows, toast, tooltip ────────────────────── */
-.fnr-lbl { width: 48px; flex-shrink: 0; font-size: 11px; color: var(--muted); }
+.fnr-lbl { width: 48px; flex-shrink: 0; font-size: calc(11px * var(--fs, 1)); color: var(--muted); }
 
 .tooltip-global {
   position: fixed; /* để không bị cắt */
   background-color: rgba(0,0,0,0.85);
   color: #fff;
   font-family: var(--font);
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   padding: 4px 8px;
   border-radius: 4px;
   max-width: 200px;      /* giới hạn chiều rộng */
@@ -290,7 +252,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 .collect-title {
   margin: 0 0 6px 0;
   font-family: var(--font);
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   font-weight: 500;
   color: #fff;
   letter-spacing: 0.3px;
@@ -310,7 +272,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 
 .collect-btns button {
   padding: 4px 14px;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   border-radius: 4px;
   cursor: pointer;
   border: 1px solid var(--gray-2);
@@ -332,7 +294,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 
 #collect-phase-label {
   font-family: var(--font);
-  font-size: 11px;
+  font-size: calc(11px * var(--fs, 1));
   font-weight: 500;
   color: #aaa;
   margin-bottom: 6px;
@@ -357,7 +319,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 
 .cfi-name {
   font-family: var(--font);
-  font-size: 11px;
+  font-size: calc(11px * var(--fs, 1));
   color: #ddd;
   white-space: nowrap;
   overflow: hidden;
@@ -392,7 +354,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 
 .cfi-pct {
   font-family: var(--font);
-  font-size: 10px;
+  font-size: calc(10px * var(--fs, 1));
   color: #888;
   min-width: 28px;
   text-align: right;
@@ -400,7 +362,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 
 #collect-overall-count {
   font-family: var(--font);
-  font-size: 11px;
+  font-size: calc(11px * var(--fs, 1));
   color: #666;
   text-align: right;
   margin-top: 6px;
@@ -413,7 +375,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
   gap: 6px;
   cursor: pointer;
   font-family: var(--font);
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   color: #fff;
   user-select: none;
   white-space: nowrap;
@@ -453,7 +415,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
   border-radius: 6px;
   color: #fff;
   font-family: var(--font);
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   padding: 7px 14px;
   white-space: nowrap;
   z-index: 999;
@@ -475,12 +437,12 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 }
 .stats-label {
   font-family: var(--font);
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   color: #aaa;
 }
 .stats-value {
   font-family: var(--font);
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   color: #fff;
   text-align: right;
 }
@@ -509,7 +471,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
   border-radius: 4px;
   color: #fff;
   font-family: var(--font);
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   padding: 4px 8px;
   height: 26px;
   outline: none;
@@ -518,7 +480,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 .fnr-result {
   margin-top: 8px;
   font-family: var(--font);
-  font-size: 12px;
+  font-size: calc(12px * var(--fs, 1));
   color: #44aa66;
   text-align: center;
 }
@@ -537,7 +499,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
   border-radius: 4px;
   color: #aaa;
   font-family: var(--font);
-  font-size: 11px;
+  font-size: calc(11px * var(--fs, 1));
   padding: 3px 10px;
   cursor: pointer;
   transition: border-color 0.15s, color 0.15s;
@@ -561,7 +523,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 .collect-folder-label {
   flex: 1;
   font-family: var(--font);
-  font-size: 11px;
+  font-size: calc(11px * var(--fs, 1));
   color: #888;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -574,7 +536,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
   border-radius: 4px;
   color: #ccc;
   font-family: var(--font);
-  font-size: 11px;
+  font-size: calc(11px * var(--fs, 1));
   padding: 3px 8px;
   cursor: pointer;
 }
@@ -606,11 +568,11 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 .aud-row { display: flex; gap: 6px; align-items: center; }
 .aud-row .seg { flex: 1; }
 .aud-row .check .ico { width: 16px; height: 16px; }
-.aud-nums label { flex: 1; display: flex; align-items: center; gap: 3px; font-size: 10px; color: var(--muted); min-width: 0; }
+.aud-nums label { flex: 1; display: flex; align-items: center; gap: 3px; font-size: calc(10px * var(--fs, 1)); color: var(--muted); min-width: 0; }
 .aud-nums .num { width: 100%; min-width: 0; }
 #aud-settings.on { border-color: var(--mainColor); }
 
 /* Waveform card */
 .wave-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.wave-path { flex: 1; min-width: 0; font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wave-path { flex: 1; min-width: 0; font-size: calc(10px * var(--fs, 1)); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wave-canvas { display: block; width: 100%; height: 64px; border-radius: 4px; background: #161616; cursor: col-resize; }

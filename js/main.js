@@ -679,7 +679,8 @@ window.addEventListener("DOMContentLoaded", () => {
     const vals = [pick("w"), pick("h"), pick("fps"), pick("dur")];
     if (vals.some((v) => isNaN(v))) { showToast("Fill in a number for every ticked setting", "err", 4000); return; }
     const unit = getRadioValue("cs-unit") || "frames";
-    cs.evalScript(`setCompSettings(${vals.join(", ")}, "${unit}")`, (res) => showResult(res));
+    const fit = getRadioValue("cs-fit") || "none";
+    cs.evalScript(`setCompSettings(${vals.join(", ")}, "${unit}", "${fit}")`, (res) => showResult(res));
   });
 
   // ── Project / Comp extras ─────────────────────────────────────────────────
