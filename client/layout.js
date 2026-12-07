@@ -306,22 +306,27 @@
       setTimeout(() => { suppressClick = false; }, 0);
     }
 
-    grid.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
+    // Pointer AND mouse events both drive the drag: the Mac CEP browser does
+    // not deliver them the same way Windows does, so whichever arrives is used.
+    // Never cancel on blur / pointercancel / buttons==0 alone: on Mac AE those
+    // fire mid-drag and used to kill every drag before it started.
+    const onDown = (e) => {
+      if (e.button !== 0 || press) return;
       const title = e.target.closest('.card-title');
       if (!title) return;
       const card = title.closest('.card');
-      press = { card, key: card.getAttribute('aria-label'), x: e.clientX, y: e.clientY, id: e.pointerId };
-      // Mac CEP: stop text selection / native drag from cancelling the press,
-      // and keep receiving moves even if the pointer leaves the panel.
-      e.preventDefault();
-      try { title.setPointerCapture(e.pointerId); } catch (err) { /* older CEF */ }
-    });
+      press = { card, key: card.getAttribute('aria-label'), x: e.clientX, y: e.clientY, sawButtons: false };
+      if (e.type === 'mousedown') e.preventDefault();   // no text selection
+      if (e.pointerId !== undefined) { try { title.setPointerCapture(e.pointerId); } catch (err) { /* older CEF */ } }
+    };
+    grid.addEventListener('pointerdown', onDown);
+    grid.addEventListener('mousedown', onDown);
     grid.addEventListener('dragstart', (e) => e.preventDefault());
 
-    window.addEventListener('pointermove', (e) => {
+    const onMove = (e) => {
       if (!press) return;
-      if (e.pointerType === 'mouse' && e.buttons === 0) { release(); return; }  // missed pointerup
+      if (e.buttons) press.sawButtons = true;
+      else if (press.sawButtons) { release(); return; }   // button really let go outside the panel
       if (!drag) {
         if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < DRAG_START) return;
         startDrag(e);
@@ -329,16 +334,16 @@
         moveDrag(e);
       }
       e.preventDefault();
-    });
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('mousemove', onMove);
 
     const release = () => {
       if (drag) endDrag();
       press = null;
     };
     window.addEventListener('pointerup', release);
-    window.addEventListener('pointercancel', release);
-    // No release on window blur: on Mac, AE can blur the panel right after the
-    // press, which used to cancel every drag before it started.
+    window.addEventListener('mouseup', release);
 
     grid.addEventListener('click', (e) => {
       if (suppressClick && e.target.closest('.card-title')) { e.stopPropagation(); e.preventDefault(); suppressClick = false; }

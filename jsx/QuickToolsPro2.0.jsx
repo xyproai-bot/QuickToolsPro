@@ -8393,7 +8393,7 @@ function buildCollectManifest(isMove, customDir) {
         if (srcToDest[srcFile.fsName]) {
             items.push({
                 id:        item.id,
-                name:      srcFile.name,
+                name:      File.decode(srcFile.name),
                 src:       srcFile.fsName,
                 dest:      srcToDest[srcFile.fsName],
                 skip:      true,        // already handled by first occurrence
@@ -8429,7 +8429,7 @@ function buildCollectManifest(isMove, customDir) {
 
         items.push({
             id:         item.id,
-            name:       srcFile.name,
+            name:       File.decode(srcFile.name),
             src:        srcFile.fsName,
             dest:       dest.fsName,
             skip:       alreadyCollected,
@@ -8447,7 +8447,7 @@ function buildCollectManifest(isMove, customDir) {
                 if (!frameAlready) destNames[frameDest.fsName] = true;
                 items.push({
                     id:            0,
-                    name:          frameFile.name,
+                    name:          File.decode(frameFile.name),
                     src:           frameFile.fsName,
                     dest:          frameDest.fsName,
                     skip:          frameAlready,
@@ -10640,6 +10640,15 @@ function reduceProject() {
 // Recursively searches a user-selected folder for files whose
 // name matches missing footage items, then relinks them.
 // ============================================================
+function countMissingFootage() {
+    var n = 0;
+    for (var i = 1; i <= app.project.numItems; i++) {
+        var it = app.project.item(i);
+        if (it instanceof FootageItem && it.footageMissing && it.mainSource instanceof FileSource) n++;
+    }
+    return n;
+}
+
 function relinkMissingFootage(folderPath) {
     var proj = app.project;
 

@@ -41,6 +41,11 @@ window.addEventListener("DOMContentLoaded", () => {
   const _isMac = cep_node['require']('os').platform() === 'darwin';
 
   function pickFolder(description) {
+    // Native CEP dialog first: same on Mac and Windows, no timeout.
+    try {
+      const r = window.cep.fs.showOpenDialogEx(false, true, description, "");
+      if (r && r.err === 0) return (r.data && r.data.length) ? r.data[0] : null;
+    } catch (e) { /* fall back below */ }
     const { execSync } = cep_node['require']('child_process');
     const fs   = cep_node['require']('fs');
     const os   = cep_node['require']('os');
@@ -50,7 +55,7 @@ window.addEventListener("DOMContentLoaded", () => {
       // macOS: use osascript
       const script = `osascript -e 'POSIX path of (choose folder with prompt "${description}")'`;
       try {
-        const result = execSync(script, { timeout: 60000, encoding: 'utf8' }).trim();
+        const result = execSync(script, { timeout: 600000, encoding: 'utf8' }).trim();
         return result || null;
       } catch(e) {
         return null; // user cancelled
@@ -74,7 +79,7 @@ window.addEventListener("DOMContentLoaded", () => {
 
       const encoded = Buffer.from(psLines, 'utf16le').toString('base64');
       try {
-        execSync(`powershell -NoProfile -NonInteractive -EncodedCommand ${encoded}`, { timeout: 60000 });
+        execSync(`powershell -NoProfile -NonInteractive -EncodedCommand ${encoded}`, { timeout: 600000 });
         if (fs.existsSync(tmpFile)) {
           const chosen = fs.readFileSync(tmpFile, 'utf8').trim();
           try { fs.unlinkSync(tmpFile); } catch(e) {}
@@ -384,13 +389,17 @@ window.addEventListener("DOMContentLoaded", () => {
       } catch(e) {}
     }
 
-    const folderPath = pickFolder('Select folder to search for missing footage');
-    if (folderPath) {
-      const jsxPath = folderPath.replace(/\\/g, '/').replace(/"/g, '\\"');
-      cs.evalScript(`relinkMissingFootage("${jsxPath}")`, handleRelinkResult);
-    } else {
-      cs.evalScript('relinkMissingFootage()', handleRelinkResult);
-    }
+    // Check for missing footage first, so nobody is asked for a folder for nothing.
+    cs.evalScript('countMissingFootage()', (n) => {
+      if (String(n) === "0") { showToast("No missing footage in this project", "ok", 3000); return; }
+      const folderPath = pickFolder('Select folder to search for missing footage');
+      if (folderPath) {
+        const jsxPath = folderPath.replace(/\\/g, '/').replace(/"/g, '\\"');
+        cs.evalScript(`relinkMissingFootage("${jsxPath}")`, handleRelinkResult);
+      } else {
+        cs.evalScript('relinkMissingFootage()', handleRelinkResult);
+      }
+    });
   });
 
   // ── Graph Tools ──────────────────────────────────────────────────────────
