@@ -58,9 +58,9 @@
       order.forEach(k => {
         const span = Math.min(SPAN[k] || 1, cols);
         spans[k] = span;
-        const w = span * colW + (span - 1) * GAP;
+        const w = Math.round(span * colW + (span - 1) * GAP);
         const card = byKey[k];
-        const ws = w.toFixed(2) + 'px';
+        const ws = w + 'px';
         if (card.style.width !== ws) card.style.width = ws;
       });
 
@@ -77,12 +77,12 @@
           const top = Math.max.apply(null, heights.slice(c, c + span));
           if (top < bestTop - 0.5) { bestTop = top; best = c; }
         }
-        const x = PAD + best * (colW + GAP);
-        const y = PAD + bestTop;
+        const x = Math.round(PAD + best * (colW + GAP));
+        const y = Math.round(PAD + bestTop);
         for (let c = best; c < best + span; c++) heights[c] = bestTop + h + GAP;
-        pos[k] = { x, y, w: span * colW + (span - 1) * GAP, h };
+        pos[k] = { x, y, w: Math.round(span * colW + (span - 1) * GAP), h };
         placed.push({ k, c0: best, c1: best + span - 1, y, h });
-        if (!drag || drag.key !== k) card.style.transform = `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px)`;
+        if (!drag || drag.key !== k) card.style.transform = `translate(${x}px, ${y}px)`;
       });
       // stretch every card down to the next card below it (or the bottom) so there are no gaps
       const bottom = PAD + Math.max.apply(null, heights) - GAP;
@@ -92,8 +92,8 @@
           if (b === a || b.y <= a.y + 0.5 || b.c1 < a.c0 || b.c0 > a.c1) return;
           end = Math.min(end, b.y - GAP);
         });
-        const hh = Math.max(a.h, end - a.y);
-        byKey[a.k].style.height = hh.toFixed(2) + 'px';
+        const hh = Math.round(Math.max(a.h, end - a.y));
+        byKey[a.k].style.height = hh + 'px';
         pos[a.k].h = hh;
       });
       grid.style.height = (bottom + PAD) + 'px';
@@ -127,7 +127,12 @@
     window.addEventListener('load', schedule);
 
     // ── drag to reorder ────────────────────────────────────
-    let press = null, suppressClick = false, hoverKey = null, lastSwap = 0;
+    // While dragging nothing else moves: a red line shows where the card will
+    // land. Only on release do the cards slide into their new places.
+    let press = null, suppressClick = false, target = null;
+    const line = document.createElement('div');
+    line.className = 'drop-line';
+    grid.appendChild(line);
 
     function pointInGrid(e) {
       const r = grid.getBoundingClientRect();
@@ -143,26 +148,30 @@
       moveDrag(e);
     }
 
+    function setTarget(k) {
+      if (target === k) return;
+      if (target && byKey[target]) byKey[target].classList.remove('drop-target');
+      target = k;
+      if (!k) { line.classList.remove('show'); return; }
+      byKey[k].classList.add('drop-target');
+      const s = pos[k];
+      const after = order.indexOf(drag.key) < order.indexOf(k);
+      const x = after ? s.x + s.w + GAP / 2 : s.x - GAP / 2;
+      line.style.transform = `translate(${Math.round(x - 1)}px, ${s.y}px)`;
+      line.style.height = s.h + 'px';
+      line.classList.add('show');
+    }
+
     function moveDrag(e) {
       const p = pointInGrid(e);
-      drag.px = p.x; drag.py = p.y;
-      drag.card.style.transform = `translate(${(p.x - drag.offX).toFixed(1)}px, ${(p.y - drag.offY).toFixed(1)}px) scale(1.03)`;
-
-      // which other card's slot is under the pointer?
+      drag.card.style.transform = `translate(${Math.round(p.x - drag.offX)}px, ${Math.round(p.y - drag.offY)}px)`;
       let over = null;
       for (const k of order) {
         if (k === drag.key) continue;
         const s = pos[k];
         if (p.x >= s.x && p.x <= s.x + s.w && p.y >= s.y && p.y <= s.y + s.h) { over = k; break; }
       }
-      if (over && over !== hoverKey && performance.now() - lastSwap > 140) {
-        lastSwap = performance.now();
-        const from = order.indexOf(drag.key), to = order.indexOf(over);
-        order.splice(from, 1);
-        order.splice(to, 0, drag.key);
-        layout();
-      }
-      hoverKey = over;
+      setTarget(over);
       autoScroll(e);
     }
 
@@ -180,13 +189,18 @@
 
     function endDrag() {
       clearInterval(scrollTimer);
-      const card = drag.card;
+      const card = drag.card, key = drag.key, to = target;
+      setTarget(null);
       drag = null;
-      hoverKey = null;
       card.classList.remove('dragging');
       document.body.style.cursor = '';
-      saveOrder();
-      layout();                       // glides into its slot
+      if (to) {
+        const from = order.indexOf(key), ti = order.indexOf(to);
+        order.splice(from, 1);
+        order.splice(ti, 0, key);
+        saveOrder();
+      }
+      layout();                       // everything glides into place now
       suppressClick = true;           // the click that ends the drag must not fold the card
       setTimeout(() => { suppressClick = false; }, 0);
     }

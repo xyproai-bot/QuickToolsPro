@@ -45,15 +45,23 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
    order the user dragged them into. Drag a card by its title to move it. */
 .qtp-grid { position: relative; display: block; padding: 6px; min-height: 40px; }
 .qtp-grid .card {
-  position: absolute; top: 0; left: 0; will-change: transform;
+  position: absolute; top: 0; left: 0;
 }
 .qtp-grid.ready .card {
   transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, opacity 0.25s ease;
 }
 .qtp-grid.ready .card.dragging {
   transition: box-shadow 0.2s ease, opacity 0.2s ease;
-  z-index: 50; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55); opacity: 0.96; border-color: #4a4a4a;
+  z-index: 50; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55); opacity: 0.85; border-color: #4a4a4a;
+  pointer-events: none;
 }
+.qtp-grid .card.drop-target { border-color: var(--mainColor); }
+.drop-line {
+  position: absolute; top: 0; left: 0; width: 3px; border-radius: 2px; z-index: 40;
+  background: var(--mainColor); box-shadow: 0 0 6px var(--mainColor);
+  opacity: 0; pointer-events: none; transition: opacity 0.12s ease;
+}
+.drop-line.show { opacity: 1; }
 .qtp-grid .card.dragging .card-title { cursor: grabbing; }
 .head-tools { display: flex; gap: 2px; align-items: center; }
 .snap-name {
@@ -577,6 +585,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 .wave-path { flex: 1; min-width: 0; font-size: calc(10px * var(--fs, 1)); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wave-canvas { display: block; width: 100%; height: 64px; border-radius: 4px; background: #161616; cursor: col-resize; }
 
-/* Anchor card: Set Null as wide as the pad, both centred together */
-.card.card-anchor > .anchor-pad { margin-top: auto; }
-.card.card-anchor > .wide-btn { width: 100%; max-width: 102px; align-self: center; margin-top: 0; margin-bottom: auto; padding: 0 4px; gap: 4px; letter-spacing: 0.5px; }
+/* Anchor card: pad and Set Null fill the card width; buttons stay short */
+.card.card-anchor > .anchor-pad { max-width: none; margin-top: auto; }
+.card.card-anchor .pad-btn { aspect-ratio: auto; height: 26px; min-height: 26px; }
+.card.card-anchor > .wide-btn { width: 100%; max-width: none; align-self: stretch; margin-top: 0; margin-bottom: auto; }
