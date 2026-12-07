@@ -87,7 +87,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 /* when a card is stretched, the extra height is shared between its content rows
    (first row stays under the title, last row sits at the bottom) */
 .card > :not(.card-title):not(.card-title + *) { margin-top: auto; }
-.card-title { cursor: pointer; display: flex; align-items: center; justify-content: space-between; }
+.card-title { cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; touch-action: none; display: flex; align-items: center; justify-content: space-between; }
 .card-title::after {
   content: ""; width: 5px; height: 5px; margin-right: 2px;
   border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg) translateY(-2px);

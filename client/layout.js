@@ -312,10 +312,16 @@
       if (!title) return;
       const card = title.closest('.card');
       press = { card, key: card.getAttribute('aria-label'), x: e.clientX, y: e.clientY, id: e.pointerId };
+      // Mac CEP: stop text selection / native drag from cancelling the press,
+      // and keep receiving moves even if the pointer leaves the panel.
+      e.preventDefault();
+      try { title.setPointerCapture(e.pointerId); } catch (err) { /* older CEF */ }
     });
+    grid.addEventListener('dragstart', (e) => e.preventDefault());
 
     window.addEventListener('pointermove', (e) => {
       if (!press) return;
+      if (e.pointerType === 'mouse' && e.buttons === 0) { release(); return; }  // missed pointerup
       if (!drag) {
         if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < DRAG_START) return;
         startDrag(e);
@@ -331,7 +337,8 @@
     };
     window.addEventListener('pointerup', release);
     window.addEventListener('pointercancel', release);
-    window.addEventListener('blur', release);
+    // No release on window blur: on Mac, AE can blur the panel right after the
+    // press, which used to cancel every drag before it started.
 
     grid.addEventListener('click', (e) => {
       if (suppressClick && e.target.closest('.card-title')) { e.stopPropagation(); e.preventDefault(); suppressClick = false; }
