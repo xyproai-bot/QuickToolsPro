@@ -44,7 +44,9 @@
     // ── layout ─────────────────────────────────────────────
     const pos = {};          // key -> {x, y, w, h} of the slot
     let drag = null;         // {card, key, offX, offY, px, py}
-    let lastWidths = '';
+    let lastWaveW = '';
+    let lastSpec = null, lastKey = '', lastStateKey = '', lastSearch = 0, searchTimer = null;
+    let hCache = {}, cacheKey = '';
 
     function layout() {
       const W = grid.clientWidth - PAD * 2;
@@ -54,19 +56,29 @@
 
       // Try the widest column count and up to two fewer; keep the one whose
       // cards need the least stretching (least empty space inside cards).
-      // Fewer columns must win clearly, so a wide panel still gets many columns.
-      order.forEach(k => { byKey[k].style.height = ''; });
+      // Card heights are measured once per (card, width) and cached, so the
+      // search below costs a few reflows instead of one per trial layout.
+      const root = document.getElementById('qtp');
+      const stateKey = [fs, root ? root.className : '',
+        cards.map(c => (c.classList.contains('collapsed') ? 'c' : '') + (c.querySelector(':scope [hidden]') ? 'h' : '')).join('')].join('|');
+      if (stateKey !== cacheKey) { hCache = {}; cacheKey = stateKey; }
+      const FLEX = ['Comp Setter', 'Project and Comp'];
+      const spanOf = (k, cols, spanOver) => Math.min((spanOver && spanOver[k]) || SPAN[k] || 1, cols);
+      const widthOf = (span, cols) => Math.round(span * ((W - GAP * (cols - 1)) / cols) + (span - 1) * GAP);
+      let cleared = false;
+      function measure(list) {           // list of [key, width]; one reflow for all missing
+        const miss = list.filter(([k, w]) => hCache[k + '@' + w] === undefined);
+        if (!miss.length) return;
+        if (!cleared) { order.forEach(k => { byKey[k].style.height = ''; }); cleared = true; }
+        miss.forEach(([k, w]) => { byKey[k].style.width = w + 'px'; byKey[k].classList.toggle('narrow', w < 190 * fs); });
+        miss.forEach(([k, w]) => { hCache[k + '@' + w] = byKey[k].offsetHeight; });
+      }
       function plan(cols, spanOver) {
         const colW = (W - GAP * (cols - 1)) / cols;
         const spans = {}, widths = {}, nat = {};
-        order.forEach(k => {
-          const span = Math.min((spanOver && spanOver[k]) || SPAN[k] || 1, cols);
-          spans[k] = span;
-          widths[k] = Math.round(span * colW + (span - 1) * GAP);
-          byKey[k].style.width = widths[k] + 'px';
-          byKey[k].classList.toggle('narrow', widths[k] < 190 * fs);
-        });
-        order.forEach(k => { nat[k] = byKey[k].offsetHeight; });
+        order.forEach(k => { spans[k] = spanOf(k, cols, spanOver); widths[k] = widthOf(spans[k], cols); });
+        measure(order.map(k => [k, widths[k]]));
+        order.forEach(k => { nat[k] = hCache[k + '@' + widths[k]]; });
         const heights = new Array(cols).fill(0);
         const placed = [];
         order.forEach(k => {
@@ -120,27 +132,59 @@
         placed.forEach(a => { const f = (a.hh - a.h) / a.hh; empty += f * f * a.hh * a.w; area += a.hh * a.w; });
         return { cols, placed, bottom, score: empty / Math.max(area, 1) };
       }
-      // wide cards may take 2 or 3 columns, whichever leaves less empty space
-      const FLEX = ['Comp Setter', 'Project and Comp'];
-      const variants = [{}];
-      FLEX.forEach(k => {
-        const more = [];
-        variants.forEach(v => [2, 3, 4].forEach(n => more.push(Object.assign({}, v, { [k]: n }))));
-        variants.splice(0, variants.length, ...more);
-      });
+      // Which arrangement to use: the full search only runs when something that
+      // changes the answer changed; while the panel is being resized the last
+      // choice is reused and the search runs once the size is still for 150 ms.
+      const key = W + '|' + stateKey;
+      const now = performance.now();
       let chosen = null;
-      for (let cols = maxCols; cols >= Math.max(1, maxCols - 2); cols--) {
-        const tried = new Set();
-        variants.forEach(v => {
-          const sig = FLEX.map(k => Math.min(v[k], cols)).join(',');
-          if (tried.has(sig)) return;
-          tried.add(sig);
-          const p = plan(cols, v);
-          p.score += (maxCols - cols) * 0.03;
-          p.spanOver = v;
-          if (!chosen || p.score < chosen.score - 0.001) chosen = p;
+      const quick = lastSpec && (key === lastKey || (stateKey === lastStateKey && now - lastSearch < 150));
+      if (quick) {
+        chosen = plan(Math.min(lastSpec.cols, maxCols), lastSpec.spanOver);
+        if (key !== lastKey) { clearTimeout(searchTimer); searchTimer = setTimeout(() => { lastKey = ''; lastSearch = 0; schedule(); }, 160); }
+      } else {
+        // wide cards may take 2, 3 or 4 columns, whichever leaves less empty space
+        const variants = [{}];
+        FLEX.forEach(k => {
+          const more = [];
+          variants.forEach(v => [2, 3, 4].forEach(n => more.push(Object.assign({}, v, { [k]: n }))));
+          variants.splice(0, variants.length, ...more);
         });
+        // measure every width the search will need in one go (one reflow)
+        const need = [];
+        for (let cols = maxCols; cols >= Math.max(1, maxCols - 2); cols--) {
+          order.forEach(k => {
+            const spans = FLEX.indexOf(k) >= 0 ? [2, 3, 4] : [SPAN[k] || 1];
+            spans.forEach(n => need.push([k, widthOf(Math.min(n, cols), cols)]));
+          });
+        }
+        // a card can only be one width at a time: measure in rounds
+        while (need.length) {
+          const round = [], seen = {};
+          for (let i = 0; i < need.length; ) {
+            const [k] = need[i];
+            if (seen[k]) { i++; continue; }
+            seen[k] = 1; round.push(need[i]); need.splice(i, 1);
+          }
+          measure(round);
+        }
+        for (let cols = maxCols; cols >= Math.max(1, maxCols - 2); cols--) {
+          const tried = new Set();
+          variants.forEach(v => {
+            const sig = FLEX.map(k => Math.min(v[k], cols)).join(',');
+            if (tried.has(sig)) return;
+            tried.add(sig);
+            const p = plan(cols, v);
+            p.score += (maxCols - cols) * 0.03;
+            p.spanOver = v;
+            if (!chosen || p.score < chosen.score - 0.001) chosen = p;
+          });
+        }
+        lastSpec = { cols: chosen.cols, spanOver: chosen.spanOver };
+        lastSearch = now;
       }
+      lastKey = key;
+      lastStateKey = stateKey;
       // the last plan() call left other widths on the cards: put the chosen ones back
       chosen.placed.forEach(a => {
         byKey[a.k].style.width = a.w + 'px';
@@ -155,9 +199,9 @@
       const bottom = chosen.bottom;
       grid.style.height = (bottom + PAD) + 'px';
 
-      const widths = order.map(k => byKey[k].style.width).join('|');
-      if (widths !== lastWidths) {
-        lastWidths = widths;
+      const waveW = byKey['Waveform'] ? byKey['Waveform'].style.width : '';
+      if (waveW !== lastWaveW) {
+        lastWaveW = waveW;
         window.dispatchEvent(new Event('qtp-layout'));   // waveform canvas redraws
       }
     }
