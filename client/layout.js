@@ -50,52 +50,109 @@
       const W = grid.clientWidth - PAD * 2;
       if (W <= 0) return;
       const minW = BASE_MIN * fs;
-      const cols = Math.max(1, Math.floor((W + GAP) / (minW + GAP)));
-      const colW = (W - GAP * (cols - 1)) / cols;
+      const maxCols = Math.max(1, Math.floor((W + GAP) / (minW + GAP)));
 
-      // widths first, then read heights (height depends on width)
-      const spans = {};
-      order.forEach(k => {
-        const span = Math.min(SPAN[k] || 1, cols);
-        spans[k] = span;
-        const w = Math.round(span * colW + (span - 1) * GAP);
-        const card = byKey[k];
-        const ws = w + 'px';
-        if (card.style.width !== ws) card.style.width = ws;
-      });
-
-      // natural heights first: drop the stretch from the last layout
+      // Try the widest column count and up to two fewer; keep the one whose
+      // cards need the least stretching (least empty space inside cards).
+      // Fewer columns must win clearly, so a wide panel still gets many columns.
       order.forEach(k => { byKey[k].style.height = ''; });
-      const heights = new Array(cols).fill(0);
-      const placed = [];
-      order.forEach(k => {
-        const card = byKey[k];
-        const span = spans[k];
-        const h = card.offsetHeight;
-        let best = 0, bestTop = Infinity;
-        for (let c = 0; c + span <= cols; c++) {
-          const top = Math.max.apply(null, heights.slice(c, c + span));
-          if (top < bestTop - 0.5) { bestTop = top; best = c; }
-        }
-        const x = Math.round(PAD + best * (colW + GAP));
-        const y = Math.round(PAD + bestTop);
-        for (let c = best; c < best + span; c++) heights[c] = bestTop + h + GAP;
-        pos[k] = { x, y, w: Math.round(span * colW + (span - 1) * GAP), h };
-        placed.push({ k, c0: best, c1: best + span - 1, y, h });
-        if (!drag || drag.key !== k) card.style.transform = `translate(${x}px, ${y}px)`;
-      });
-      // stretch every card down to the next card below it (or the bottom) so there are no gaps
-      const bottom = PAD + Math.max.apply(null, heights) - GAP;
-      placed.forEach(a => {
-        let end = bottom;
-        placed.forEach(b => {
-          if (b === a || b.y <= a.y + 0.5 || b.c1 < a.c0 || b.c0 > a.c1) return;
-          end = Math.min(end, b.y - GAP);
+      function plan(cols, spanOver) {
+        const colW = (W - GAP * (cols - 1)) / cols;
+        const spans = {}, widths = {}, nat = {};
+        order.forEach(k => {
+          const span = Math.min((spanOver && spanOver[k]) || SPAN[k] || 1, cols);
+          spans[k] = span;
+          widths[k] = Math.round(span * colW + (span - 1) * GAP);
+          byKey[k].style.width = widths[k] + 'px';
+          byKey[k].classList.toggle('narrow', widths[k] < 190 * fs);
         });
-        const hh = Math.round(Math.max(a.h, end - a.y));
-        byKey[a.k].style.height = hh + 'px';
-        pos[a.k].h = hh;
+        order.forEach(k => { nat[k] = byKey[k].offsetHeight; });
+        const heights = new Array(cols).fill(0);
+        const placed = [];
+        order.forEach(k => {
+          const span = spans[k], h = nat[k];
+          let best = 0, bestTop = Infinity;
+          for (let c = 0; c + span <= cols; c++) {
+            const top = Math.max.apply(null, heights.slice(c, c + span));
+            if (top < bestTop - 0.5) { bestTop = top; best = c; }
+          }
+          for (let c = best; c < best + span; c++) heights[c] = bestTop + h + GAP;
+          placed.push({ k, c0: best, c1: best + span - 1, x: Math.round(PAD + best * (colW + GAP)), y: Math.round(PAD + bestTop), w: widths[k], h });
+        });
+        const bottom = PAD + Math.max.apply(null, heights) - GAP;
+        let empty = 0, area = 0;
+        placed.forEach(a => {
+          let end = bottom;
+          placed.forEach(b => {
+            if (b === a || b.y <= a.y + 0.5 || b.c1 < a.c0 || b.c0 > a.c1) return;
+            end = Math.min(end, b.y - GAP);
+          });
+          a.hh = Math.round(Math.max(a.h, end - a.y));
+        });
+        // share the empty space among cards stacked in the same columns,
+        // instead of giving all of it to the last card of the stack
+        const groups = {};
+        placed.forEach(a => { (groups[a.c0 + ':' + a.c1] = groups[a.c0 + ':' + a.c1] || []).push(a); });
+        Object.keys(groups).forEach(g => {
+          const list = groups[g].sort((a, b) => a.y - b.y);
+          let chain = [list[0]];
+          const flush = () => {
+            if (chain.length > 1) {
+              const top = chain[0].y, last = chain[chain.length - 1];
+              const span = last.y + last.hh - top;
+              const natural = chain.reduce((t, c) => t + c.h, 0) + GAP * (chain.length - 1);
+              const extra = (span - natural) / chain.length;
+              let y = top;
+              chain.forEach((c, i) => {
+                c.y = Math.round(y);
+                c.hh = i === chain.length - 1 ? Math.round(top + span - c.y) : Math.round(c.h + extra);
+                y = c.y + c.hh + GAP;
+              });
+            }
+          };
+          for (let i = 1; i < list.length; i++) {
+            const prev = chain[chain.length - 1], cur = list[i];
+            if (Math.abs(cur.y - (prev.y + prev.hh + GAP)) <= 1) chain.push(cur);
+            else { flush(); chain = [cur]; }
+          }
+          flush();
+        });
+        placed.forEach(a => { const f = (a.hh - a.h) / a.hh; empty += f * f * a.hh * a.w; area += a.hh * a.w; });
+        return { cols, placed, bottom, score: empty / Math.max(area, 1) };
+      }
+      // wide cards may take 2 or 3 columns, whichever leaves less empty space
+      const FLEX = ['Comp Setter', 'Project and Comp'];
+      const variants = [{}];
+      FLEX.forEach(k => {
+        const more = [];
+        variants.forEach(v => [2, 3, 4].forEach(n => more.push(Object.assign({}, v, { [k]: n }))));
+        variants.splice(0, variants.length, ...more);
       });
+      let chosen = null;
+      for (let cols = maxCols; cols >= Math.max(1, maxCols - 2); cols--) {
+        const tried = new Set();
+        variants.forEach(v => {
+          const sig = FLEX.map(k => Math.min(v[k], cols)).join(',');
+          if (tried.has(sig)) return;
+          tried.add(sig);
+          const p = plan(cols, v);
+          p.score += (maxCols - cols) * 0.03;
+          p.spanOver = v;
+          if (!chosen || p.score < chosen.score - 0.001) chosen = p;
+        });
+      }
+      // the last plan() call left other widths on the cards: put the chosen ones back
+      chosen.placed.forEach(a => {
+        byKey[a.k].style.width = a.w + 'px';
+        byKey[a.k].classList.toggle('narrow', a.w < 190 * fs);
+      });
+      chosen.placed.forEach(a => {
+        const card = byKey[a.k];
+        pos[a.k] = { x: a.x, y: a.y, w: a.w, h: a.hh };
+        card.style.height = a.hh + 'px';
+        if (!drag || drag.key !== a.k) card.style.transform = `translate(${a.x}px, ${a.y}px)`;
+      });
+      const bottom = chosen.bottom;
       grid.style.height = (bottom + PAD) + 'px';
 
       const widths = order.map(k => byKey[k].style.width).join('|');

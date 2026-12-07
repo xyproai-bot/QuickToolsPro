@@ -34,7 +34,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
   color: var(--muted); font-size: calc(11px * var(--fs, 1)); cursor: pointer;
 }
 .head-btn:hover { border-color: var(--card-border); color: var(--text); }
-.qtp.show-names .head-btn { color: var(--mainColor); border-color: var(--mainColor); }
+.qtp.show-names #toggle-names { color: var(--mainColor); border-color: var(--mainColor); }
 
 .qtp-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 .qtp-scroll::-webkit-scrollbar { width: 6px; }
@@ -84,7 +84,9 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
   background: var(--card); border: 1px solid var(--card-border); border-radius: var(--radius);
   padding: 7px 8px 8px; display: flex; flex-direction: column; gap: 7px; min-width: 0;
 }
-.card > :last-child:not(.card-title) { margin-top: auto; }
+/* when a card is stretched, the extra height is shared between its content rows
+   (first row stays under the title, last row sits at the bottom) */
+.card > :not(.card-title):not(.card-title + *) { margin-top: auto; }
 .card-title { cursor: pointer; display: flex; align-items: center; justify-content: space-between; }
 .card-title::after {
   content: ""; width: 5px; height: 5px; margin-right: 2px;
@@ -588,4 +590,10 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 /* Anchor card: pad and Set Null fill the card width; buttons stay short */
 .card.card-anchor > .anchor-pad { max-width: none; margin-top: auto; }
 .card.card-anchor .pad-btn { aspect-ratio: auto; height: 26px; min-height: 26px; }
-.card.card-anchor > .wide-btn { width: 100%; max-width: none; align-self: stretch; margin-top: 0; margin-bottom: auto; }
+.card.card-anchor > .wide-btn { width: 100%; max-width: none; align-self: stretch; }
+
+/* short captions where the full name does not fit (full name stays in aria-label / tooltip) */
+.qtp.show-names .tool-btn[data-name]::after { content: attr(data-name); }
+.tool-row.cols-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.qtp.show-names .card.narrow .tool-row.cols-5 .tool-btn { height: 26px; padding: 0; }
+.qtp.show-names .card.narrow .tool-row.cols-5 .tool-btn::after { content: none; }

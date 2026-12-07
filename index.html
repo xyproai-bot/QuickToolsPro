@@ -110,20 +110,20 @@
           <label class="field"><span>Num</span><input type="number" id="stagger-num" class="num" value="1" min="0" /></label>
           <label class="field"><span>Step</span><input type="number" id="stagger-step" class="num" value="1" min="1" /></label>
         </div>
-        <div class="tool-row">
-          <button class="tool-btn" aria-label="Stagger Forward" data-tooltip-info="Stagger forward: each layer shifts later (first stays)">
+        <div class="tool-row cols-5">
+          <button class="tool-btn" aria-label="Stagger Forward" data-name="Forward" data-tooltip-info="Stagger forward: each layer shifts later (first stays)">
             <img src="./icons/img/btn_staggerFwd.svg" alt="" />
           </button>
-          <button class="tool-btn" aria-label="Stagger Backward" data-tooltip-info="Stagger backward: each layer shifts later in reverse (last stays)">
+          <button class="tool-btn" aria-label="Stagger Backward" data-name="Backward" data-tooltip-info="Stagger backward: each layer shifts later in reverse (last stays)">
             <img src="./icons/img/btn_staggerBwd.svg" alt="" />
           </button>
-          <button class="tool-btn" aria-label="Stagger Center" data-tooltip-info="Stagger from center outward">
+          <button class="tool-btn" aria-label="Stagger Center" data-name="Center" data-tooltip-info="Stagger from center outward">
             <img src="./icons/img/btn_staggerCtr.svg" alt="" />
           </button>
-          <button class="tool-btn" aria-label="Stagger Random" data-tooltip-info="Stagger each layer by a random offset within range">
+          <button class="tool-btn" aria-label="Stagger Random" data-name="Random" data-tooltip-info="Stagger each layer by a random offset within range">
             <img src="./icons/img/btn_staggerRnd.svg" alt="" />
           </button>
-          <button class="tool-btn" aria-label="Align Time" data-tooltip-info="Align all selected layers' in-point to current time (playhead)">
+          <button class="tool-btn" aria-label="Align Time" data-name="Align" data-tooltip-info="Align all selected layers' in-point to current time (playhead)">
             <img src="./icons/img/btn_alignTime.svg" alt="" />
           </button>
         </div>
@@ -186,7 +186,7 @@
             data-tooltip-info="Delete every pushed audio guide in this project. Your audio layers stay."><img src="./icons/img/btn_trash.svg" alt="" /></button>
         </div>
         <div class="tool-row cols-3">
-          <button class="tool-btn" id="aud-bring" aria-label="Add Here"
+          <button class="tool-btn" id="aud-bring" aria-label="Add Here" data-name="Add"
             data-tooltip-info="Inside a precomp: add the audio from the comps above it as a guide layer at the top. Press again to refresh."><img src="./icons/img/btn_audioAdd.svg" alt="" /></button>
           <button class="tool-btn" id="aud-remove" aria-label="Remove"
             data-tooltip-info="Remove the audio guide from this comp"><img src="./icons/img/btn_audioRemove.svg" alt="" /></button>
@@ -301,16 +301,16 @@
           <button class="tool-btn" aria-label="Stats" data-tooltip-info="Show project statistics: comps, footage, missing items, total file size">
             <img src="./icons/img/btn_stats.svg" alt="" />
           </button>
-          <button class="tool-btn" aria-label="Find Replace" data-tooltip-info="Find & Replace text in all expressions across the entire project">
+          <button class="tool-btn" aria-label="Find Replace" data-name="Find" data-tooltip-info="Find & Replace text in all expressions across the entire project">
             <img src="./icons/img/btn_findreplace.svg" alt="" />
           </button>
-          <button class="tool-btn" aria-label="Trim Comp" data-tooltip-info="Trim the comp to the selected layers. With no layer selected: trim to the work area.">
+          <button class="tool-btn" aria-label="Trim Comp" data-name="Trim" data-tooltip-info="Trim the comp to the selected layers. With no layer selected: trim to the work area.">
             <img src="./icons/img/btn_trimComp.svg" alt="" />
           </button>
-          <button class="tool-btn" aria-label="Crop Comp" data-tooltip-info="Crop the comp to what shows at the playhead (Alt+click: whole duration). Precomp layers selected: crops those. Nothing moves.">
+          <button class="tool-btn" aria-label="Crop Comp" data-name="Crop" data-tooltip-info="Crop the comp to what shows at the playhead (Alt+click: whole duration). Precomp layers selected: crops those. Nothing moves.">
             <img src="./icons/img/btn_cropComp.svg" alt="" />
           </button>
-          <button class="tool-btn" aria-label="Precompose Each" data-tooltip-info="Put each selected layer into its own precomp (Pre-layer name)">
+          <button class="tool-btn" aria-label="Precompose Each" data-name="Precomp" data-tooltip-info="Put each selected layer into its own precomp (Pre-layer name)">
             <img src="./icons/img/btn_precompEach.svg" alt="" />
           </button>
         </div>
