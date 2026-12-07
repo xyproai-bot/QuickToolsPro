@@ -179,14 +179,14 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 .seg input:checked + span { background: var(--mainColor); color: #111; font-weight: 600; }
 
 /* ── Anchor pad ────────────────────────────────────────── */
-.anchor-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; width: 100%; max-width: 156px; align-self: center; }
+.anchor-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; width: 100%; max-width: 102px; align-self: center; }
 .pad-btn {
   aspect-ratio: 1 / 1; min-height: 26px; padding: 0; cursor: pointer;
   display: flex; align-items: center; justify-content: center;
   background: var(--field); border: 1px solid var(--field-border); border-radius: 4px;
   transition: border-color 0.12s, background 0.12s;
 }
-.pad-btn img { width: 60%; height: 60%; max-width: 22px; max-height: 22px; pointer-events: none; }
+.pad-btn img { width: 60%; height: 60%; max-width: 16px; max-height: 16px; pointer-events: none; }
 .pad-btn:hover { border-color: var(--mainColor); background: #1c1c1c; }
 .pad-btn:active { background: #2c2c2c; }
 
