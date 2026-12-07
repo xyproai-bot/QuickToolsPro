@@ -64,7 +64,10 @@
         if (card.style.width !== ws) card.style.width = ws;
       });
 
+      // natural heights first: drop the stretch from the last layout
+      order.forEach(k => { byKey[k].style.height = ''; });
       const heights = new Array(cols).fill(0);
+      const placed = [];
       order.forEach(k => {
         const card = byKey[k];
         const span = spans[k];
@@ -78,9 +81,22 @@
         const y = PAD + bestTop;
         for (let c = best; c < best + span; c++) heights[c] = bestTop + h + GAP;
         pos[k] = { x, y, w: span * colW + (span - 1) * GAP, h };
+        placed.push({ k, c0: best, c1: best + span - 1, y, h });
         if (!drag || drag.key !== k) card.style.transform = `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px)`;
       });
-      grid.style.height = (Math.max.apply(null, heights) - GAP + PAD * 2) + 'px';
+      // stretch every card down to the next card below it (or the bottom) so there are no gaps
+      const bottom = PAD + Math.max.apply(null, heights) - GAP;
+      placed.forEach(a => {
+        let end = bottom;
+        placed.forEach(b => {
+          if (b === a || b.y <= a.y + 0.5 || b.c1 < a.c0 || b.c0 > a.c1) return;
+          end = Math.min(end, b.y - GAP);
+        });
+        const hh = Math.max(a.h, end - a.y);
+        byKey[a.k].style.height = hh.toFixed(2) + 'px';
+        pos[a.k].h = hh;
+      });
+      grid.style.height = (bottom + PAD) + 'px';
 
       const widths = order.map(k => byKey[k].style.width).join('|');
       if (widths !== lastWidths) {
