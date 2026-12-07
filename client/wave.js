@@ -139,10 +139,22 @@ document.addEventListener('DOMContentLoaded', () => {
     const cs = getCS();
     if (!cs) { setMsg('Open in After Effects'); return; }
     busy = true;
+    setMsg('Reading the audio...');
     cs.evalScript('qtpWaveData()', (res) => {
       busy = false;
       let d = null;
       try { d = JSON.parse(res); } catch (e) { d = { msg: 'Could not read the audio' }; }
+      if (d && d.src) { byComp[d.id] = d; compId = d.id; }
+      show(d);
+    });
+  }
+  // Reading a comp's audio runs a script in AE that can take seconds on a long
+  // comp (AE freezes meanwhile), so it is never done just because the comp
+  // changed: only on a click on the waveform or the reload button. Comps
+  // already read are remembered for this session.
+  const byComp = {};
+  function show(d) {
+    {
       if (!d || !d.src) { data = null; setMsg(d && d.msg ? d.msg : 'No audio'); draw(); return; }
       data = d; peaksKey = '';
       if (viewId !== d.id) { view = { start: 0, len: Math.max(0.2, d.dur) }; viewId = d.id; }
@@ -155,7 +167,7 @@ document.addEventListener('DOMContentLoaded', () => {
         peaksKey = ''; draw();
       });
       draw();
-    });
+    }
   }
   // Ask AE for the comp and playhead only when the card is being used (see
   // the listeners below), never on a timer: every question runs a script in
@@ -173,7 +185,11 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
       const parts = res.split('|'), id = parseInt(parts[0], 10), t = parseFloat(parts[1]);
-      if (id !== compId) { compId = null; reload(); compId = id; return; }
+      if (id !== compId) {
+        compId = id;
+        if (byComp[id]) show(byComp[id]);
+        else { data = null; setMsg('Click the strip below to load this comp audio'); draw(); }
+      }
       if (!isNaN(t) && Math.abs(t - curTime) > 1e-4) {
         curTime = t;
         if (data && (t < view.start || t > view.start + view.len)) view.start = Math.max(0, Math.min(data.dur - view.len, t - view.len * 0.1));
@@ -181,7 +197,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
   }
-  reloadBtn && reloadBtn.addEventListener('click', (e) => { e.stopPropagation(); compId = null; poll(); });
+  reloadBtn && reloadBtn.addEventListener('click', (e) => { e.stopPropagation(); if (compId !== null) delete byComp[compId]; if (!busy) reload(); });
   window.addEventListener('resize', () => { peaksKey = ''; draw(); });
   window.addEventListener('qtp-layout', () => { peaksKey = ''; draw(); });
   new MutationObserver(() => { if (isOpen()) { peaksKey = ''; setTimeout(() => { draw(); poll(); }, 0); } }).observe(card, { attributes: true, attributeFilter: ['class'] });
@@ -215,7 +231,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   let mode = null, panX = 0, panStart = 0;
   canvas.addEventListener('mousedown', (e) => {
-    if (!data) return;
+    if (!data) { if (e.button === 0 && !busy) reload(); return; }
     if (e.button === 1) { mode = 'pan'; panX = e.clientX; panStart = view.start; e.preventDefault(); return; }
     if (e.button === 0) { mode = 'scrub'; scrubTo(e.clientX, true); }
   });
