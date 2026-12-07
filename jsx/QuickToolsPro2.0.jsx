@@ -1,3 +1,75 @@
+// JSON polyfill: some AE builds (e.g. Mac AE 2025) have no JSON in ExtendScript.
+if (typeof JSON !== "object") { JSON = {}; }
+(function () {
+    var esc = /[\\\"\x00-\x1f]/g;
+    var meta = { "\b": "\\b", "\t": "\\t", "\n": "\\n", "\f": "\\f", "\r": "\\r", "\"": "\\\"", "\\": "\\\\" };
+    function quote(s) {
+        esc.lastIndex = 0;
+        return "\"" + (esc.test(s) ? s.replace(esc, function (a) {
+            var c = meta[a];
+            return typeof c === "string" ? c : "\\u" + ("0000" + a.charCodeAt(0).toString(16)).slice(-4);
+        }) : s) + "\"";
+    }
+    function str(key, holder, rep, gap, ind) {
+        var v = holder[key], i, k, parts, mind = ind, inner;
+        if (v && typeof v === "object" && typeof v.toJSON === "function") { v = v.toJSON(key); }
+        if (typeof rep === "function") { v = rep.call(holder, key, v); }
+        switch (typeof v) {
+            case "string": return quote(v);
+            case "number": return isFinite(v) ? String(v) : "null";
+            case "boolean": return String(v);
+            case "object":
+                if (!v) { return "null"; }
+                ind += gap; parts = [];
+                if (Object.prototype.toString.apply(v) === "[object Array]") {
+                    for (i = 0; i < v.length; i++) { parts[i] = str(i, v, rep, gap, ind) || "null"; }
+                    if (!parts.length) { return "[]"; }
+                    return gap ? "[\n" + ind + parts.join(",\n" + ind) + "\n" + mind + "]" : "[" + parts.join(",") + "]";
+                }
+                for (k in v) {
+                    if (Object.prototype.hasOwnProperty.call(v, k)) {
+                        inner = str(k, v, rep, gap, ind);
+                        if (inner) { parts.push(quote(k) + (gap ? ": " : ":") + inner); }
+                    }
+                }
+                if (!parts.length) { return "{}"; }
+                return gap ? "{\n" + ind + parts.join(",\n" + ind) + "\n" + mind + "}" : "{" + parts.join(",") + "}";
+        }
+        return undefined;
+    }
+    if (typeof JSON.stringify !== "function") {
+        JSON.stringify = function (value, replacer, space) {
+            var gap = "", i;
+            if (typeof space === "number") { for (i = 0; i < space; i++) { gap += " "; } }
+            else if (typeof space === "string") { gap = space; }
+            return str("", { "": value }, replacer, gap, "");
+        };
+    }
+    if (typeof JSON.parse !== "function") {
+        JSON.parse = function (text, reviver) {
+            text = String(text);
+            var chk = text.replace(/\\(?:["\\\/bfnrt]|u[0-9a-fA-F]{4})/g, "@")
+                .replace(/"[^"\\\n\r]*"|true|false|null|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?/g, "]")
+                .replace(/(?:^|:|,)(?:\s*\[)+/g, "");
+            if (!/^[\],:{}\s]*$/.test(chk)) { throw new SyntaxError("JSON.parse"); }
+            var j = eval("(" + text + ")");
+            function walk(h, k) {
+                var v = h[k], p, r;
+                if (v && typeof v === "object") {
+                    for (p in v) {
+                        if (Object.prototype.hasOwnProperty.call(v, p)) {
+                            r = walk(v, p);
+                            if (r !== undefined) { v[p] = r; } else { delete v[p]; }
+                        }
+                    }
+                }
+                return reviver.call(h, k, v);
+            }
+            return typeof reviver === "function" ? walk({ "": j }, "") : j;
+        };
+    }
+}());
+
 // Ham Offset ////////////////////////////////////////////////////
 function offsetLayerAndKey(thisObj) {
     var win = (thisObj instanceof Panel) ? thisObj : 
