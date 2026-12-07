@@ -576,3 +576,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 .wave-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .wave-path { flex: 1; min-width: 0; font-size: calc(10px * var(--fs, 1)); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wave-canvas { display: block; width: 100%; height: 64px; border-radius: 4px; background: #161616; cursor: col-resize; }
+
+/* Anchor card: Set Null as wide as the pad, both centred together */
+.card.card-anchor > .anchor-pad { margin-top: auto; }
+.card.card-anchor > .wide-btn { width: 100%; max-width: 102px; align-self: center; margin-top: 0; margin-bottom: auto; padding: 0 4px; gap: 4px; letter-spacing: 0.5px; }
